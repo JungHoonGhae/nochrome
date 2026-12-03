@@ -20,9 +20,9 @@
   <text x="48" y="106" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.1" fill="#8B949E">LATENCY (MEDIAN p50)</text>
   <text x="1152" y="106" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8B949E">Shorter bar = faster render</text>
 
-  <!-- Card 1: Cold Start 1p -->
+  <!-- Card 1: Cold Start 1-Page Invoice -->
   <rect x="48" y="120" width="352" height="236" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
-  <text x="68" y="146" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#B1BAC4">Cold Start · 1p Invoice</text>
+  <text x="68" y="146" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#B1BAC4">Cold Start · 1-Page Invoice</text>
   <text x="68" y="186" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
     <tspan font-size="34" font-weight="800" fill="#FB853B">69x</tspan>
     <tspan font-size="13" font-weight="600" dx="8" fill="#F0F6FC">faster vs Playwright</tspan>
@@ -44,9 +44,9 @@
   <rect x="68" y="325" width="312" height="8" rx="4" fill="#21262D"/>
   <rect x="68" y="325" width="312" height="8" rx="4" fill="#484F58"/>
 
-  <!-- Card 2: Warm Latency 1p -->
+  <!-- Card 2: Warm Latency 1-Page Invoice -->
   <rect x="424" y="120" width="352" height="236" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
-  <text x="444" y="146" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#B1BAC4">Warm Latency · 1p Invoice</text>
+  <text x="444" y="146" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#B1BAC4">Warm Latency · 1-Page Invoice</text>
   <text x="444" y="186" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
     <tspan font-size="34" font-weight="800" fill="#FB853B">23x</tspan>
     <tspan font-size="13" font-weight="600" dx="8" fill="#F0F6FC">faster vs Playwright</tspan>
@@ -68,9 +68,9 @@
   <rect x="444" y="325" width="312" height="8" rx="4" fill="#21262D"/>
   <rect x="444" y="325" width="312" height="8" rx="4" fill="#484F58"/>
 
-  <!-- Card 3: 5p Korean Report Warm -->
+  <!-- Card 3: 5-Page Report Warm -->
   <rect x="800" y="120" width="352" height="236" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
-  <text x="820" y="146" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#B1BAC4">5p Korean Report · Warm</text>
+  <text x="820" y="146" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#B1BAC4">5-Page Report · Warm</text>
   <text x="820" y="186" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
     <tspan font-size="34" font-weight="800" fill="#FB853B">13x</tspan>
     <tspan font-size="13" font-weight="600" dx="8" fill="#F0F6FC">faster vs Playwright</tspan>
@@ -94,7 +94,7 @@
 
   <!-- Row 2 Left: Peak Memory -->
   <rect x="24" y="394" width="564" height="224" rx="14" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
-  <text x="48" y="422" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.1" fill="#8B949E">PEAK MEMORY · CGROUP V2 (5P KOREAN REPORT)</text>
+  <text x="48" y="422" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.1" fill="#8B949E">PEAK MEMORY · CGROUP V2 (5-PAGE REPORT)</text>
   <text x="48" y="466" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
     <tspan font-size="34" font-weight="800" fill="#FB853B">18x</tspan>
     <tspan font-size="14.5" font-weight="600" dx="8" fill="#F0F6FC">less RAM than WeasyPrint</tspan>
@@ -110,7 +110,7 @@
   <rect x="48" y="558" width="516" height="10" rx="5" fill="#21262D"/>
   <rect x="48" y="558" width="516" height="10" rx="5" fill="#484F58"/>
 
-  <text x="48" y="598" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8B949E">1p invoice: 16.24 vs 135.00 MiB (8x)  ·  20p ledger: 53.43 vs 399.08 MiB (7x)</text>
+  <text x="48" y="598" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8B949E">1-page: 16.24 vs 135.00 MiB (8x)  ·  20-page: 53.43 vs 399.08 MiB (7x)</text>
 
   <!-- Row 2 Right: Container Footprint -->
   <rect x="612" y="394" width="564" height="224" rx="14" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
@@ -120,18 +120,15 @@
     <tspan font-size="14.5" font-weight="600" dx="8" fill="#F0F6FC">smaller than WeasyPrint Docker</tspan>
   </text>
 
-  <text x="636" y="498" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#F0F6FC">nochrome:slim (FROM scratch)</text>
-  <text x="1152" y="498" text-anchor="end" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#FB853B">14.8 MB</text>
-  <rect x="636" y="505" width="516" height="8" rx="4" fill="#21262D"/>
-  <rect x="636" y="505" width="14" height="8" rx="4" fill="#FB853B"/>
+  <text x="636" y="502" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#F0F6FC">nochrome:slim (FROM scratch)</text>
+  <text x="1152" y="502" text-anchor="end" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#FB853B">14.8 MB</text>
+  <rect x="636" y="510" width="516" height="10" rx="5" fill="#21262D"/>
+  <rect x="636" y="510" width="14" height="10" rx="5" fill="#FB853B"/>
 
-  <text x="636" y="536" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#B1BAC4">nochrome:kr (+ Pretendard &amp; JetBrains Mono)</text>
-  <text x="1152" y="536" text-anchor="end" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#FDBA74">21 MB</text>
-  <rect x="636" y="543" width="516" height="8" rx="4" fill="#21262D"/>
-  <rect x="636" y="543" width="20" height="8" rx="4" fill="#FDBA74"/>
+  <text x="636" y="550" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#B1BAC4">WeasyPrint Docker (python:3.12-slim + Pango/Cairo)</text>
+  <text x="1152" y="550" text-anchor="end" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#B1BAC4">538 MB</text>
+  <rect x="636" y="558" width="516" height="10" rx="5" fill="#21262D"/>
+  <rect x="636" y="558" width="516" height="10" rx="5" fill="#484F58"/>
 
-  <text x="636" y="574" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#B1BAC4">WeasyPrint Docker (python:3.12-slim + Pango/Cairo)</text>
-  <text x="1152" y="574" text-anchor="end" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#B1BAC4">538 MB</text>
-  <rect x="636" y="581" width="516" height="8" rx="4" fill="#21262D"/>
-  <rect x="636" y="581" width="516" height="8" rx="4" fill="#484F58"/>
+  <text x="636" y="598" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8B949E">Host binary: 9.91 MiB (4.91 MiB .tar.gz)  ·  slim image .tar.gz: 5.4 MB</text>
 </svg>

@@ -7,9 +7,9 @@
 
 # HTML + modern CSS to PDF<br>at 69x the speed of headless Chrome
 
-`nochrome` renders static HTML5 and modern CSS (Flexbox, CSS Grid, Tailwind-style utilities, CSS variables, `@page` pagination, CJK/Korean webfonts, SVG, and raster images) directly to vector PDFs without headless Chromium or Node.js. It compiles to a single `9.91 MiB` binary and a `14.8 MB` `FROM scratch` Docker image. Embed it as a Rust library or run it as a standalone CLI.
+`nochrome` renders static HTML5 and modern CSS (Flexbox, CSS Grid, Tailwind-style utilities, CSS variables, `@page` pagination, `@font-face` webfonts, SVG, and raster images) directly to vector PDFs without headless Chromium or Node.js. It compiles to a single `9.91 MiB` binary and a `14.8 MB` `FROM scratch` Docker image. Embed it as a Rust library or run it as a standalone CLI.
 
-[Benchmarks](#benchmarks) · [Quickstart](#quickstart) · [Chrome parity](#chrome-parity) · [Built with](#built-with) · [License](#license)
+[Benchmarks](#benchmarks) · [Quickstart](#quickstart) · [Chrome parity](#chrome-parity) · [Built with](#built-with) · [Contributing](#contributing) · [License](#license)
 
 </div>
 
@@ -17,16 +17,16 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/benchmarks-dark.svg">
-  <img src="assets/benchmarks-light.svg" alt="nochrome benchmarks: 69x faster cold start, 23x faster warm render vs Playwright, 614x faster 5p Korean warm render, 18x less RAM, and 36x smaller container than WeasyPrint" width="100%">
+  <img src="assets/benchmarks-light.svg" alt="nochrome benchmarks: 69x faster cold start, 23x faster warm render vs Playwright, 614x faster 5-page report warm render, 18x less RAM, and 36x smaller container than WeasyPrint" width="100%">
 </picture>
 
 | Scenario | `nochrome` | vs Playwright (Chromium) | vs WeasyPrint |
 |---|---:|---:|---:|
-| Cold start (`1p` SaaS invoice) | `7.30 ms` | **69x faster** (`501.44 ms`) | **77x faster** (`559.72 ms`) |
-| Warm render (`1p` SaaS invoice) | `2.24 ms` | **23x faster** (`50.54 ms`) | **177x faster** (`396.00 ms`) |
-| `5p` Korean report (warm) | `4.57 ms` | **13x faster** (`59.94 ms`) | **614x faster** (`2,808.31 ms`) |
-| `5p` peak RAM (Linux cgroup v2) | `15.93 MiB` | - | **18x less RAM** (`284.64 MiB`) |
-| Container footprint (uncompressed) | `14.8 MB` (`slim`) / `21 MB` (`kr`) | - | **36x smaller** (`538 MB`) |
+| Cold start (1-page invoice) | `7.30 ms` | **69x faster** (`501.44 ms`) | **77x faster** (`559.72 ms`) |
+| Warm render (1-page invoice) | `2.24 ms` | **23x faster** (`50.54 ms`) | **177x faster** (`396.00 ms`) |
+| 5-page report (warm) | `4.57 ms` | **13x faster** (`59.94 ms`) | **614x faster** (`2,808.31 ms`) |
+| 5-page report peak RAM (cgroup v2) | `15.93 MiB` | - | **18x less RAM** (`284.64 MiB`) |
+| Container footprint (`nochrome:slim`) | `14.8 MB` | - | **36x smaller** (`538 MB`) |
 
 <details>
 <summary><b>Full benchmark breakdown &amp; test environment</b></summary>
@@ -35,27 +35,27 @@ Measured with [`benchmarks/run.sh`](benchmarks/run.sh) on macOS `26.5.2` (`arm64
 
 | Workload | Pages | `nochrome` Cold p50 / p95 (ms) | `nochrome` Warm p50 / p95 (ms) | Playwright Cold p50 / p95 (ms) | Playwright Warm p50 / p95 (ms) | WeasyPrint Docker Cold / Warm p50 (ms) | `nochrome` RSS / cgroup peak (MiB) | WeasyPrint cgroup peak (MiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `1p` (SaaS invoice) | 1 | 7.30 / 7.87 | 2.24 / 2.36 | 501.44 / 516.27 | 50.54 / 53.16 | 559.72 / 396.00 | 24.92 / 16.24 | 135.00 |
-| `5p` (Korean report) | 5 | 9.80 / 10.16 | 4.57 / 5.21 | 524.49 / 577.47 | 59.94 / 62.85 | 3,072.97 / 2,808.31 | 25.55 / 15.93 | 284.64 |
-| `20p` (Audit ledger) | 19 (`nochrome`) / 20 (Chromium, WeasyPrint) | 64.11 / 65.98 | 47.91 / 52.65 | 548.78 / 638.18 | 91.79 / 99.60 | 4,892.42 / 4,787.89 | 61.09 / 53.43 | 399.08 |
+| 1-page invoice (`1p`) | 1 | 7.30 / 7.87 | 2.24 / 2.36 | 501.44 / 516.27 | 50.54 / 53.16 | 559.72 / 396.00 | 24.92 / 16.24 | 135.00 |
+| 5-page report (`5p`) | 5 | 9.80 / 10.16 | 4.57 / 5.21 | 524.49 / 577.47 | 59.94 / 62.85 | 3,072.97 / 2,808.31 | 25.55 / 15.93 | 284.64 |
+| 20-page ledger (`20p`) | 19 (`nochrome`) / 20 (Chromium, WeasyPrint) | 64.11 / 65.98 | 47.91 / 52.65 | 548.78 / 638.18 | 91.79 / 99.60 | 4,892.42 / 4,787.89 | 61.09 / 53.43 | 399.08 |
 
-Note on `5p` Korean report: WeasyPrint emits `WARNING: Ignored word-break: keep-all` (unsupported value).
+Note on 5-page report: WeasyPrint emits `WARNING: Ignored word-break: keep-all` (unsupported value).
 
 | Artifact | Uncompressed Size | Compressed (`.tar.gz`) | Notes |
 |---|---:|---:|---|
 | Host `[profile.tiny]` binary (`target/tiny/nochrome`) | 9.91 MiB (`10,388,608 B`) | 4.91 MiB (`5,144,186 B`) | LTO + `opt-level = "s"` + stripped |
 | Docker `nochrome:slim` | 14.8 MB (`14,836,876 B`) | 5.4 MB (`5,396,426 B`) | Static musl binary + license notices on `scratch` |
-| Docker `nochrome:kr` | 21 MB (`21,024,361 B`) | 7.81 MB (`7,810,553 B`) | Adds Pretendard Regular/Bold (`OTF`) + JetBrains Mono (`TTF`) |
+| Docker `nochrome:kr` | 21 MB (`21,024,361 B`) | 7.81 MB (`7,810,553 B`) | Optional bundled-font image (`Pretendard` Regular/Bold + `JetBrains Mono`) |
 | Docker `weasyprint` (`benchmarks/docker/weasyprint/Dockerfile`) | 538 MB (`538,336,748 B`) | - | `python:3.12-slim` + Pango/Cairo + `fonts-noto-cjk` |
 
 </details>
 
 ## Why nochrome
 
-- **Zero-browser speed and footprint.** Sub-10 ms cold starts, ~2 ms warm renders, and a `14.8 MB` `FROM scratch` image with no Chromium or Node.js processes.
-- **Modern CSS and Korean typography.** Flexbox, CSS Grid, Tailwind-style utilities, CSS custom properties, `@page` margin boxes, repeating `<thead>`, and `word-break: keep-all` with CJK webfonts.
-- **Offline SSRF sandbox by default.** Network requests are blocked unless `--allow-remote` or an allowlisted `ResourcePolicy` is opted in, and local assets stay confined to `--base-dir`.
-- **Embeddable Rust library and CLI.** Link `nochrome-core` in Rust applications or stream stdin/stdout via the standalone CLI with `--json` diagnostics and `--strict` warning gates.
+- **Zero-browser speed and footprint.** Cold-starts in `7.30 ms`, renders warm invoices in `2.24 ms`, and packs into a `9.91 MiB` binary or `14.8 MB` `FROM scratch` container with no Chromium or Node.js runtime.
+- **Modern CSS and Chrome parity.** Supports Flexbox, CSS Grid, Tailwind-style utilities, CSS variables, `@page` margin boxes, repeating `<thead>`/`<tfoot>`, and `@font-face` UTF-8 font subsetting, verified at `0.9865` mean MSSIM against Chromium 145.
+- **Offline SSRF sandbox by default.** Blocks remote network fetches unless explicitly enabled, confines local assets to `--base-dir`, and rejects private, loopback, link-local, and CGNAT IPs on opt-in remote requests.
+- **Embeddable Rust library and CLI.** Link `nochrome-core` directly in Rust services or stream `stdin` to `stdout` through the standalone CLI with `--json` diagnostics, `--strict` warning gates, and zero `unsafe` workspace code.
 
 ## Quickstart
 
@@ -78,12 +78,11 @@ Exit codes: `0` success, `1` render or I/O failure, `2` CLI usage / invalid opti
 
 ```sh
 docker build -f docker/Dockerfile.slim -t nochrome:slim .
-docker build -f docker/Dockerfile.kr -t nochrome:kr .
 
-cat report-ko.html | docker run --rm -i --network=none nochrome:kr - -o - --strict > report-ko.pdf
+cat invoice.html | docker run --rm -i --network=none nochrome:slim - -o - --strict > invoice.pdf
 ```
 
-[`docker/Dockerfile.slim`](docker/Dockerfile.slim) (`14.8 MB`) ships the static musl binary on `FROM scratch`, and [`docker/Dockerfile.kr`](docker/Dockerfile.kr) (`21 MB`) bundles `Pretendard` v1.3.9 and `JetBrains Mono` v2.304 with verified offline Korean + Latin text extraction (`0` `U+FFFD`).
+[`docker/Dockerfile.slim`](docker/Dockerfile.slim) (`14.8 MB`) ships the static musl binary on `FROM scratch` for use with `@font-face` or `--font-dir`. An optional pre-bundled font image is also available under [`docker/Dockerfile.kr`](docker/Dockerfile.kr) (`21 MB`).
 
 ### Rust crate
 
@@ -111,7 +110,7 @@ Use `Renderer::with_config(RendererConfig::new()...)` for custom font directorie
 
 ## Chrome parity
 
-Verified against Playwright `1.58.2` (`Chromium 145.0.7632.6`) at `150 DPI` via `cargo xtask verify --cross-check-poppler --format json` (`final_verify.json`): **mean MSSIM `0.9865`** across 7 fixtures (**4/7** pass the `>= 0.9850` full gate, **7/7** pass exact page count, `MediaBox ±0.5 pt`, AA-tolerant pixel diff `<= 1.50%` with max `1.13%`, and `0` `U+FFFD` Korean/English UTF-8 text extraction errors).
+Verified against Playwright `1.58.2` (`Chromium 145.0.7632.6`) at `150 DPI` via `cargo xtask verify --cross-check-poppler --format json` (`final_verify.json`): **mean MSSIM `0.9865`** across 7 fixtures (**4/7** pass the `>= 0.9850` full gate, **7/7** pass exact page count, `MediaBox ±0.5 pt`, AA-tolerant pixel diff `<= 1.50%` with max `1.13%`, and `0` `U+FFFD` UTF-8 text extraction errors).
 
 <details>
 <summary><b>Per-fixture parity report &amp; known upstream limits</b></summary>
@@ -183,6 +182,18 @@ See [`docs/research/font-resolution-and-subsetting.md`](docs/research/font-resol
 - **CFF (`OTF`) text extraction edge case**: In Poppler `pdftotext`, `OTF` CFF (`CID Type 0C`) subsets at inline style boundaries (observed with bundled `Pretendard` `.otf` around inline `<code>` elements) can repeat adjacent trailing characters during copy/extract, whereas TrueType (`TTF`) fonts (`Noto Sans KR`, `Inter`, `JetBrains Mono`) extract cleanly across all 7 verified fixtures with `0` `U+FFFD`.
 
 </details>
+
+## Contributing
+
+Issues and pull requests are welcome: bug fixes, CSS features, benchmarks, or docs. Start with [CONTRIBUTING.md](CONTRIBUTING.md), join [Discussions](https://github.com/JungHoonGhae/nochrome/discussions), or pick up a [good first issue](https://github.com/JungHoonGhae/nochrome/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22); we follow a [Code of Conduct](CODE_OF_CONDUCT.md).
+
+<a href="https://github.com/JungHoonGhae/nochrome/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=JungHoonGhae/nochrome&columns=20" alt="Contributors" />
+</a>
+
+## Security
+
+Found a vulnerability? Report it privately through [GitHub Security Advisories](https://github.com/JungHoonGhae/nochrome/security/advisories/new), not a public issue, so we can fix it first. Details in [SECURITY.md](SECURITY.md).
 
 ## License
 
