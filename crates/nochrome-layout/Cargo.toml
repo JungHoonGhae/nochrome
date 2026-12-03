@@ -1,0 +1,30 @@
+[package]
+name = "nochrome-layout"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["system-fonts"]
+system-fonts = ["blitz-dom/system-fonts"]
+complex-scripts = ["blitz-dom/complex-scripts"]
+
+[dependencies]
+nochrome-ir = { workspace = true }
+blitz-dom = { workspace = true }
+blitz-html = { workspace = true }
+blitz-traits = { workspace = true }
+style = { workspace = true }
+style_traits = { workspace = true }
+cssparser = { workspace = true }
+parley = { workspace = true }
+parlance = { workspace = true }
+taffy = { workspace = true }
+wuff = { workspace = true }
+url = { workspace = true }
+thiserror = { workspace = true }

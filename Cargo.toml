@@ -1,0 +1,106 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/nochrome-ir",
+    "crates/nochrome-layout",
+    "crates/nochrome-paginate",
+    "crates/nochrome-pdf",
+    "crates/nochrome-core",
+    "crates/nochrome-cli",
+    "xtask",
+]
+exclude = ["spikes", "spikes/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/JungHoonGhae/nochrome"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+
+[workspace.dependencies]
+# Internal workspace crates
+nochrome-ir = { path = "crates/nochrome-ir" }
+nochrome-layout = { path = "crates/nochrome-layout", default-features = false }
+nochrome-paginate = { path = "crates/nochrome-paginate" }
+nochrome-pdf = { path = "crates/nochrome-pdf", default-features = false }
+nochrome-core = { path = "crates/nochrome-core", default-features = false }
+
+# Layout / DOM / CSS stack (isolated behind nochrome-layout)
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["woff", "text-transform-icu"] }
+blitz-html = { version = "=0.3.0-beta.6", default-features = false }
+blitz-traits = { version = "=0.3.0-beta.6", default-features = false }
+style = { package = "stylo", version = "0.24.0" }
+style_traits = { package = "stylo_traits", version = "0.24.0" }
+cssparser = "0.38.0"
+parley = { version = "0.13", default-features = false, features = ["std"] }
+# Pin parlance to 0.1.1 to preserve MSRV 1.92 compatibility (0.1.2 requires rustc 1.96)
+parlance = { version = "=0.1.1", default-features = false }
+taffy = { version = "0.16.0", default-features = false, features = [
+    "std",
+    "flexbox",
+    "flexbox_balance",
+    "grid",
+    "block_layout",
+    "content_size",
+    "calc",
+    "detailed_layout_info",
+] }
+wuff = "0.2.10"
+
+# PDF stack (isolated behind nochrome-pdf)
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
+krilla-svg = "0.8.1"
+usvg = "0.47"
+skrifa = { version = "0.42", default-features = false }
+read-fonts = { version = "0.39", default-features = false }
+
+# Shared permissive utilities
+base64 = "0.22"
+clap = { version = "4.6", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+smallvec = "1"
+tempfile = "3"
+thiserror = "2"
+url = "2.5"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+# Library / FFI (cdylib) / standard release profile (keeps unwind for v0.2 FFI safety)
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"
+incremental = false
+
+# Size-optimized single-binary CLI profile (~15 MB target)
+[profile.tiny]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+incremental = false
+
+[profile.tiny.package.taffy]
+opt-level = 3
+
+[profile.tiny.package.harfrust]
+opt-level = 3
+
+[profile.tiny.package.skrifa]
+opt-level = 3

@@ -1,0 +1,31 @@
+[package]
+name = "nochrome-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Zero-Chrome pure-Rust HTML + modern CSS to PDF rendering engine"
+
+[lints]
+workspace = true
+
+[features]
+default = ["system-fonts", "svg", "raster-images"]
+system-fonts = ["nochrome-layout/system-fonts"]
+svg = ["nochrome-pdf/svg"]
+raster-images = ["nochrome-pdf/raster-images"]
+complex-scripts = ["nochrome-layout/complex-scripts"]
+serde = ["dep:serde"]
+
+[dependencies]
+nochrome-ir = { workspace = true }
+nochrome-layout = { workspace = true }
+nochrome-paginate = { workspace = true }
+nochrome-pdf = { workspace = true }
+base64 = { workspace = true }
+serde = { workspace = true, optional = true }
+thiserror = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

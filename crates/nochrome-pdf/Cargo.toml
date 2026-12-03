@@ -1,0 +1,25 @@
+[package]
+name = "nochrome-pdf"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["svg", "raster-images"]
+svg = ["dep:krilla-svg", "dep:usvg"]
+raster-images = ["krilla/raster-images"]
+
+[dependencies]
+nochrome-ir = { workspace = true }
+krilla = { workspace = true }
+krilla-svg = { workspace = true, optional = true }
+usvg = { workspace = true, optional = true }
+skrifa = { workspace = true }
+read-fonts = { workspace = true }
+smallvec = { workspace = true }
+thiserror = { workspace = true }

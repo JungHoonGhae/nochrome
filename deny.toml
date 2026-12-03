@@ -1,0 +1,83 @@
+# cargo-deny v2 compliance configuration (see docs/research/cli-and-crate-api.md §6.1)
+[graph]
+all-features = true
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+[output]
+feature-depth = 1
+
+[advisories]
+unmaintained = "workspace"
+yanked = "deny"
+ignore = []
+
+[licenses]
+confidence-threshold = 0.85
+# Global allowlist contains only permissive SPDX licenses (GPL/AGPL/LGPL/MPL globally denied)
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Unlicense",
+    "Zlib",
+]
+
+# Scope MPL-2.0 strictly to the audited Servo/Stylo/CSS crates statically linked via blitz-dom
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "app_units" },
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
+    { allow = ["MPL-2.0"], crate = "selectors" },
+    { allow = ["MPL-2.0"], crate = "stylo" },
+    { allow = ["MPL-2.0"], crate = "stylo_atoms" },
+    { allow = ["MPL-2.0"], crate = "stylo_derive" },
+    { allow = ["MPL-2.0"], crate = "stylo_dom" },
+    { allow = ["MPL-2.0"], crate = "stylo_static_prefs" },
+    { allow = ["MPL-2.0"], crate = "stylo_traits" },
+    { allow = ["MPL-2.0"], crate = "to_shmem" },
+    { allow = ["MPL-2.0"], crate = "to_shmem_derive" },
+    { allow = ["MPL-2.0"], crate = "uluru" },
+    # Reserved for remote-fetch (Slice 4 #16) root certificates
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+deny = [
+    { crate = "blitz-paint", reason = "nochrome bypasses blitz-paint/anyrender to preserve PDF ToUnicode & pagination" },
+    { crate = "anyrender", reason = "anyrender::Glyph strips UTF-8 text ranges required for PDF" },
+    { crate = "accesskit", reason = "disable blitz-dom/accessibility feature to avoid GUI bloat" },
+    { crate = "dssim", reason = "AGPL-3.0 copyleft; use image-compare (MIT) in xtask instead" },
+    { crate = "openssl", reason = "use rustls (pure Rust, static musl compatible) instead" },
+    { crate = "openssl-sys", reason = "avoid OpenSSL C toolchain dependency in FROM scratch builds" },
+]
+skip = [
+    { crate = "skrifa@0.42.1", reason = "used by krilla 0.8.2 while blitz-dom 0.3.0-beta.6 uses 0.49.0" },
+    { crate = "read-fonts@0.39.2", reason = "used by krilla 0.8.2 / skrifa 0.42.1 while blitz-dom uses 0.46.0" },
+    { crate = "font-types@0.11.3", reason = "paired with read-fonts 0.39.2 while read-fonts 0.46.0 uses 0.12.7" },
+    { crate = "miniz_oxide@0.8.9", reason = "older minor pin alongside 0.9.1 in compression subtree" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
