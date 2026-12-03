@@ -1,0 +1,23 @@
+[package]
+name = "nochrome-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Zero-Chrome HTML + modern CSS to PDF CLI"
+
+[[bin]]
+name = "nochrome"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+nochrome-core = { workspace = true, features = ["system-fonts", "svg", "raster-images", "serde"] }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
