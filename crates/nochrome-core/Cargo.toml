@@ -10,10 +10,11 @@ description = "Zero-Chrome pure-Rust HTML + modern CSS to PDF rendering engine"
 workspace = true
 
 [features]
-default = ["system-fonts", "svg", "raster-images"]
+default = ["system-fonts", "svg", "raster-images", "remote-fetch"]
 system-fonts = ["nochrome-layout/system-fonts"]
 svg = ["nochrome-pdf/svg"]
 raster-images = ["nochrome-pdf/raster-images"]
+remote-fetch = ["dep:ureq"]
 complex-scripts = ["nochrome-layout/complex-scripts"]
 serde = ["dep:serde"]
 
@@ -25,6 +26,7 @@ nochrome-pdf = { workspace = true }
 base64 = { workspace = true }
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"], optional = true }
 url = { workspace = true }
 
 [dev-dependencies]

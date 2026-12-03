@@ -1,0 +1,12 @@
+.git
+target
+spikes
+benchmarks
+docs
+tests
+*.pdf
+*.png
+.DS_Store
+node_modules
+__pycache__
+.venv

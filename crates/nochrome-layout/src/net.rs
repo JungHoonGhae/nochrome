@@ -1,8 +1,10 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
 use nochrome_ir::{InternalWarning, InternalWarningCode};
+
+const MAX_DECOMPRESSED_FONT_BYTES: usize = 64 * 1024 * 1024;
 
 /// Resource category inferred from the DOM/CSS fetch context.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +70,15 @@ pub(crate) struct NochromeNetProvider {
     stylesheets: Mutex<Vec<String>>,
     stats: Mutex<NetFetchStats>,
     had_activity: AtomicBool,
+    in_flight: AtomicUsize,
+}
+
+struct InFlightGuard<'a>(&'a AtomicUsize);
+
+impl Drop for InFlightGuard<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 impl NochromeNetProvider {
@@ -78,11 +89,13 @@ impl NochromeNetProvider {
             stylesheets: Mutex::new(Vec::new()),
             stats: Mutex::new(NetFetchStats::default()),
             had_activity: AtomicBool::new(false),
+            in_flight: AtomicUsize::new(0),
         }
     }
 
     pub(crate) fn take_activity(&self) -> bool {
-        self.had_activity.swap(false, Ordering::AcqRel)
+        let active = self.had_activity.swap(false, Ordering::AcqRel);
+        active || self.in_flight.load(Ordering::Acquire) > 0
     }
 
     pub(crate) fn take_stylesheets(&self) -> Vec<String> {
@@ -110,6 +123,8 @@ impl NochromeNetProvider {
 
 impl NetProvider for NochromeNetProvider {
     fn fetch(&self, _doc_id: usize, request: Request, handler: Box<dyn NetHandler>) {
+        self.in_flight.fetch_add(1, Ordering::AcqRel);
+        let _guard = InFlightGuard(&self.in_flight);
         self.had_activity.store(true, Ordering::Release);
         let url_str = request.url.to_string();
         let kind = classify_url(&url_str);
@@ -121,11 +136,21 @@ impl NetProvider for NochromeNetProvider {
         match self.fetcher.fetch(&req) {
             Ok(resp) => {
                 let raw = resp.bytes.as_ref();
+                let content_type_lower = resp
+                    .content_type
+                    .as_deref()
+                    .map(|ct| ct.to_ascii_lowercase());
                 let is_css = kind == LayoutResourceKind::Stylesheet
-                    || resp
-                        .content_type
+                    || content_type_lower
                         .as_deref()
-                        .is_some_and(|ct| ct.to_ascii_lowercase().contains("text/css"));
+                        .is_some_and(|ct| ct.contains("text/css"));
+                let is_font = !is_css
+                    && (kind == LayoutResourceKind::Font
+                        || content_type_lower.as_deref().is_some_and(|ct| {
+                            ct.starts_with("font/")
+                                || ct.contains("font-")
+                                || ct == "application/font-woff"
+                        }));
 
                 if is_css {
                     let css_text = String::from_utf8_lossy(raw).into_owned();
@@ -136,7 +161,23 @@ impl NetProvider for NochromeNetProvider {
                 // never slip silently past FontFaceHandler::parse().
                 let payload_bytes: Bytes = if !is_css && raw.starts_with(b"wOFF") {
                     match wuff::decompress_woff1(raw) {
-                        Ok(sfnt) => Bytes::from(sfnt),
+                        Ok(sfnt) => {
+                            if sfnt.len() > MAX_DECOMPRESSED_FONT_BYTES {
+                                self.stats.lock().unwrap().assets_blocked += 1;
+                                let reason = format!(
+                                    "decompressed WOFF1 font size {} exceeds limit {MAX_DECOMPRESSED_FONT_BYTES}",
+                                    sfnt.len()
+                                );
+                                self.push_warning(
+                                    InternalWarningCode::ResourceLimitExceeded,
+                                    reason.clone(),
+                                    url_str.clone(),
+                                );
+                                handler.error(url_str, reason);
+                                return;
+                            }
+                            Bytes::from(sfnt)
+                        }
                         Err(e) => {
                             self.stats.lock().unwrap().assets_failed += 1;
                             let reason = format!("invalid WOFF1 font payload: {e}");
@@ -151,7 +192,23 @@ impl NetProvider for NochromeNetProvider {
                     }
                 } else if !is_css && raw.starts_with(b"wOF2") {
                     match wuff::decompress_woff2(raw) {
-                        Ok(sfnt) => Bytes::from(sfnt),
+                        Ok(sfnt) => {
+                            if sfnt.len() > MAX_DECOMPRESSED_FONT_BYTES {
+                                self.stats.lock().unwrap().assets_blocked += 1;
+                                let reason = format!(
+                                    "decompressed WOFF2 font size {} exceeds limit {MAX_DECOMPRESSED_FONT_BYTES}",
+                                    sfnt.len()
+                                );
+                                self.push_warning(
+                                    InternalWarningCode::ResourceLimitExceeded,
+                                    reason.clone(),
+                                    url_str.clone(),
+                                );
+                                handler.error(url_str, reason);
+                                return;
+                            }
+                            Bytes::from(sfnt)
+                        }
                         Err(e) => {
                             self.stats.lock().unwrap().assets_failed += 1;
                             let reason = format!("invalid WOFF2 font payload: {e}");
@@ -167,6 +224,18 @@ impl NetProvider for NochromeNetProvider {
                 } else {
                     Bytes::copy_from_slice(raw)
                 };
+
+                if is_font && !is_sfnt_or_ttc(payload_bytes.as_ref()) {
+                    self.stats.lock().unwrap().assets_failed += 1;
+                    let reason = "invalid font payload: unrecognized SFNT/TTC header".to_string();
+                    self.push_warning(
+                        InternalWarningCode::FontDecodeFailed,
+                        reason.clone(),
+                        url_str.clone(),
+                    );
+                    handler.error(url_str, reason);
+                    return;
+                }
 
                 self.stats.lock().unwrap().assets_loaded += 1;
                 let final_url = resp.final_url.unwrap_or(url_str);
@@ -256,4 +325,12 @@ fn classify_url(url_str: &str) -> LayoutResourceKind {
     } else {
         LayoutResourceKind::Other
     }
+}
+
+fn is_sfnt_or_ttc(bytes: &[u8]) -> bool {
+    bytes.len() >= 12
+        && matches!(
+            &bytes[0..4],
+            b"\x00\x01\x00\x00" | b"OTTO" | b"ttcf" | b"true" | b"typ1"
+        )
 }

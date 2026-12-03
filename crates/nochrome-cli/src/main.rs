@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use clap::Parser;
-use nochrome_core::{ErrorCode, RenderError, Renderer};
+use nochrome_core::{ErrorCode, RenderError, Renderer, WarningCode};
 
 use crate::cli::CliArgs;
 use crate::output::{
@@ -225,6 +225,19 @@ where
     0
 }
 
+fn cli_exit_code(err: &RenderError) -> u8 {
+    match err {
+        RenderError::StrictModeFailed { warnings, .. }
+            if warnings
+                .iter()
+                .any(|w| matches!(w.code, WarningCode::MissingGlyphs)) =>
+        {
+            3
+        }
+        _ => err.exit_code(),
+    }
+}
+
 fn report_render_error(
     args: &CliArgs,
     output_label: Option<&str>,
@@ -233,7 +246,7 @@ fn report_render_error(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> u8 {
-    let code = err.exit_code();
+    let code = cli_exit_code(err);
     let err_code: ErrorCode = err.code();
     if args.json {
         let diag_stream: &mut dyn Write = if streaming_stdout { stderr } else { stdout };

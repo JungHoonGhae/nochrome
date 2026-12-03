@@ -11,7 +11,8 @@ workspace = true
 
 [features]
 default = ["system-fonts"]
-system-fonts = ["blitz-dom/system-fonts"]
+# Pure-Rust OS font directory discovery (zero libfontconfig.so / yeslogic-fontconfig-sys dependency).
+system-fonts = []
 complex-scripts = ["blitz-dom/complex-scripts"]
 
 [dependencies]
@@ -28,3 +29,7 @@ taffy = { workspace = true }
 wuff = { workspace = true }
 url = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+base64 = { workspace = true }
+tempfile = { workspace = true }
