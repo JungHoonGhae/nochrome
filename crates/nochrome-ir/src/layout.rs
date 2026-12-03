@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::geometry::{BorderEdges, ColorRgba, CornerRadii, NodeVisualEffects};
-use crate::page::{NodeBreakHints, PageRuleSet};
+use crate::page::{EdgeInsetsPx, NodeBreakHints, PageRuleSet};
 
 /// Stable index of a node inside [`LayoutDocument::nodes`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -100,6 +100,7 @@ pub struct InlineLineIr {
     pub block_max_coord: f32,
     pub span_backgrounds: Vec<InlineSpanBgIr>,
     pub runs: Vec<InlineRunIr>,
+    pub inline_boxes: Vec<IrNodeId>,
 }
 
 /// Extracted inline text layout with per-line block bounds.
@@ -131,6 +132,9 @@ pub enum TableCellContent {
 pub struct TableCellIr {
     pub node_id: IrNodeId,
     pub row_index: u16,
+    pub col_start: u16,
+    pub col_span: u16,
+    pub row_span: u16,
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -150,6 +154,7 @@ pub struct TableRowIr {
     pub node_id: IrNodeId,
     pub group: TableRowGroupKind,
     pub row_bg: ColorRgba,
+    pub borders: BorderEdges,
 }
 
 /// Complete extracted table layout geometry.
@@ -160,6 +165,7 @@ pub struct TableLayoutIr {
     pub collapsed: bool,
     pub border_x: f32,
     pub border_y: f32,
+    pub unrounded_y_delta: f32,
     pub collapse_border_color: ColorRgba,
     pub outer_hidden_top: bool,
     pub outer_hidden_bottom: bool,
@@ -167,6 +173,38 @@ pub struct TableLayoutIr {
     pub outer_hidden_right: bool,
     pub rows: Vec<TableRowIr>,
     pub cells: Vec<TableCellIr>,
+}
+
+/// Decoded RGBA8 raster bitmap extracted for PDF image XObject embedding.
+#[derive(Debug, Clone)]
+pub struct RasterImageIr {
+    pub width: u32,
+    pub height: u32,
+    pub rgba8: Arc<Vec<u8>>,
+}
+
+/// Shape of a synthesized bullet marker (`list-style-type: disc | circle | square`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BulletShape {
+    Disc,
+    Circle,
+    Square,
+}
+
+/// Payload for an outside CSS `::marker` on a `display: list-item` element.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ListMarkerKindIr {
+    Bullet(BulletShape),
+    Text { inline_id: usize, width: f32 },
+}
+
+/// Extracted outside `::marker` geometry attached to a `LayoutNode`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ListMarkerIr {
+    pub kind: ListMarkerKindIr,
+    pub color: ColorRgba,
+    pub font_size_px: f32,
+    pub baseline_y: f32,
 }
 
 /// Kind-specific payload of a laid-out DOM node.
@@ -187,6 +225,10 @@ pub enum LayoutNodeKind {
     Svg {
         svg_id: usize,
     },
+    RasterImage {
+        image_id: usize,
+        content_inset: EdgeInsetsPx,
+    },
 }
 
 /// Single node in the laid-out IR tree.
@@ -202,6 +244,9 @@ pub struct LayoutNode {
     pub radii: CornerRadii,
     pub effects: NodeVisualEffects,
     pub break_hints: NodeBreakHints,
+    /// Collapsed positive top margin preserved when a forced `break-before: page` starts a fresh page.
+    pub forced_break_top_margin: f32,
+    pub list_marker: Option<ListMarkerIr>,
     pub kind: LayoutNodeKind,
 }
 
@@ -219,6 +264,7 @@ pub struct LayoutDocument {
     pub nodes: Vec<LayoutNode>,
     pub inline_layouts: Vec<InlineLayoutIr>,
     pub svg_sources: Vec<String>,
+    pub raster_images: Vec<RasterImageIr>,
     pub page_rules: PageRuleSet,
     pub metadata: DocumentMetadataIr,
     pub margin_font_fallback: Option<FontBlobRef>,

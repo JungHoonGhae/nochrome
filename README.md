@@ -2,13 +2,157 @@
 
 Zero-Chrome, pure-Rust HTML + modern CSS to PDF engine.
 
-> Status: Early development (private until v0.1 MVP and Chrome pixel-diff benchmarks are ready).
+`nochrome` renders static HTML and modern CSS (Flexbox, CSS Grid, Tailwind-style utilities, CSS variables, `@page` pagination, CJK/Korean webfonts, SVG, and raster images) directly to vector PDFs without headless Chromium or Node.js. It compiles to a single `9.91 MiB` binary and a `14.8 MB` `FROM scratch` Docker image.
 
-## License
+## Why nochrome
 
-Dual-licensed under either of:
+Headless browser farms carry multi-hundred-megabyte container footprints, slow cold-start latencies, and process management overhead. Existing non-browser converters often lack CSS Grid, Flexbox, variable fonts, or `word-break: keep-all` support for CJK documents. `nochrome` bridges Stylo CSS evaluation, Taffy layout, Parley text shaping, custom CSS Paged Media pagination, and Krilla vector PDF emission into one embeddable Rust library and standalone CLI.
+
+## Architecture
+
+| Crate | Visibility | Role |
+|---|---|---|
+| `crates/nochrome-ir` | Internal (`publish = false`) | Pure Rust layout and pagination IR (`LayoutDocument`, `PaginatedDocument`, `FontBlobRef`) with zero upstream engine dependencies |
+| `crates/nochrome-layout` | Internal (`publish = false`) | Adapter boundary to `blitz-dom`/`blitz-html` `0.3.0-beta.6`, `stylo 0.24.0`, `taffy 0.16`, `parley 0.13`, `fontique 0.13`, and `wuff 0.2.10` |
+| `crates/nochrome-paginate` | Internal (`publish = false`) | `@page` sizing/margins/margin boxes (`@top-*`, `@bottom-*`), `break-*`/`orphans`/`widows`, repeating `<thead>`, `<tfoot>`, and collapsed border resolution |
+| `crates/nochrome-pdf` | Internal (`publish = false`) | Adapter boundary to `krilla 0.8.2` + `krilla-svg 0.8.1` (`usvg 0.47`), zero-copy `Arc` font sharing, and `fvar`/`avar` variable font instantiation |
+| `crates/nochrome-core` | Public library | Deep facade exposing `Renderer`, `RendererConfig`, `RenderOptions`, `ResourcePolicy`, `ResourceLoader`, `RenderOutput`, and `RenderError` |
+| `crates/nochrome-cli` | Public binary (`nochrome`) | CLI frontend with stdin/stdout `-` streaming, TTY guards, `--json` diagnostics, `--strict` mode, and exit codes `0..=3` |
+| `xtask` | Dev tool (`publish = false`) | Chromium baseline verification (`hayro` + Poppler cross-check) and text integrity checks |
+
+## Quickstart
+
+### CLI
+
+```sh
+# Render a local HTML file to report.pdf
+nochrome report.html
+
+# Specify output path, custom local fonts, and disable OS system font discovery
+nochrome invoice.html out/invoice.pdf --font-dir ./fonts --no-system-fonts
+
+# Stream stdin -> stdout with strict warnings and JSON diagnostics on stderr
+cat invoice.html | nochrome - -o - --strict --json > invoice.pdf
+```
+
+Exit codes: `0` success, `1` render or I/O failure, `2` CLI usage / invalid option / TTY binary output refused, `3` `--strict` warning gate triggered.
+
+### Docker (`--network=none`)
+
+Two multi-stage static musl images are provided under [`docker/`](docker/):
+
+- [`docker/Dockerfile.slim`](docker/Dockerfile.slim): `14.8 MB` (`14,836,876 B`) `FROM scratch` binary-only image (`--font-dir` or `@font-face` recommended for custom fonts).
+- [`docker/Dockerfile.kr`](docker/Dockerfile.kr): `21 MB` (`21,024,361 B`) image bundling pinned `Pretendard` v1.3.9 (`OTF`) and `JetBrains Mono` v2.304 (`TTF`) under `/usr/share/fonts/nochrome`.
+
+```sh
+docker build -f docker/Dockerfile.slim -t nochrome:slim .
+docker build -f docker/Dockerfile.kr -t nochrome:kr .
+
+cat report-ko.html | docker run --rm -i --network=none nochrome:kr - -o - --strict > report-ko.pdf
+```
+
+Verified offline (`--network=none --strict`) with Korean + Latin text: exit code `0`, embedded font subsets (`Pretendard-Bold`, `Pretendard-Regular`, `JetBrainsMono-Regular`), and `0` `U+FFFD` replacement characters in `pdftotext`.
+
+### Rust Crate API
+
+```rust
+use nochrome_core::{Margins, PageSize, RenderOptions, Renderer};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let renderer = Renderer::new()?;
+    let options = RenderOptions::new()
+        .with_page_size(PageSize::A4)
+        .with_margins(Margins::uniform_mm(12.0))
+        .with_strict(true);
+
+    let output = renderer.render_html("<h1>Hello</h1>", &options)?;
+    std::fs::write("out.pdf", &output.pdf)?;
+    println!(
+        "Rendered {} page(s) in {:.2} ms",
+        output.report.page_count, output.report.stats.total_ms
+    );
+    Ok(())
+}
+```
+
+Use `Renderer::with_config(RendererConfig::new()...)` to configure isolated font directories or custom `ResourceLoader` / `ResourcePolicy` defaults, and `renderer.render_file(path, &options)` to confine local sub-resources automatically to the input file's directory. See [docs/research/cli-and-crate-api.md](docs/research/cli-and-crate-api.md) for the full contract.
+
+## Benchmarks & Artifact Sizes
+
+Measured with [`benchmarks/run.sh`](benchmarks/run.sh) on macOS `26.5.2` (`arm64`, 16 cores, `rustc 1.94.1`, Node `v22.22.1`, Docker `29.9.3`) comparing `nochrome` (`[profile.tiny]` host binary + Linux cgroup container `nochrome-bench-mem:local`), Playwright `1.58.2` (`Chromium 145.0.7632.6` headless shell, `waitUntil: "load"` + `document.fonts.ready`), and WeasyPrint `63.1` in Docker ([`benchmarks/docker/weasyprint/Dockerfile`](benchmarks/docker/weasyprint/Dockerfile)). Pinned workloads use static `Pretendard` v1.3.9 and `JetBrains Mono` v2.304 fonts; full protocol details live in [`benchmarks/README.md`](benchmarks/README.md).
+
+| Workload | Pages | `nochrome` Cold p50 / p95 (ms) | `nochrome` Warm p50 / p95 (ms) | Playwright Cold p50 / p95 (ms) | Playwright Warm p50 / p95 (ms) | WeasyPrint Docker Cold / Warm p50 (ms) | `nochrome` RSS / cgroup peak (MiB) | WeasyPrint cgroup peak (MiB) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `1p` (SaaS invoice) | 1 | 7.30 / 7.87 | 2.24 / 2.36 | 501.44 / 516.27 | 50.54 / 53.16 | 559.72 / 396.00 | 24.92 / 16.24 | 135.00 |
+| `5p` (Korean report) | 5 | 9.80 / 10.16 | 4.57 / 5.21 | 524.49 / 577.47 | 59.94 / 62.85 | 3,072.97 / 2,808.31 | 25.55 / 15.93 | 284.64 |
+| `20p` (Audit ledger) | 19 (`nochrome`) / 20 (Chromium, WeasyPrint) | 64.11 / 65.98 | 47.91 / 52.65 | 548.78 / 638.18 | 91.79 / 99.60 | 4,892.42 / 4,787.89 | 61.09 / 53.43 | 399.08 |
+
+Note on `5p` Korean report: WeasyPrint emits `WARNING: Ignored word-break: keep-all` (unsupported value).
+
+| Artifact | Uncompressed Size | Compressed (`.tar.gz`) | Notes |
+|---|---:|---:|---|
+| Host `[profile.tiny]` binary (`target/tiny/nochrome`) | 9.91 MiB (`10,388,608 B`) | 4.91 MiB (`5,144,186 B`) | LTO + `opt-level = "s"` + stripped |
+| Docker `nochrome:slim` | 14.8 MB (`14,836,876 B`) | 5.4 MB (`5,396,426 B`) | Static musl binary + license notices on `scratch` |
+| Docker `nochrome:kr` | 21 MB (`21,024,361 B`) | 7.81 MB (`7,810,553 B`) | Adds Pretendard Regular/Bold (`OTF`) + JetBrains Mono (`TTF`) |
+| Docker `weasyprint` (`benchmarks/docker/weasyprint/Dockerfile`) | 538 MB (`538,336,748 B`) | - | `python:3.12-slim` + Pango/Cairo + `fonts-noto-cjk` |
+
+## Chrome Pixel-Diff Parity
+
+Verified against Playwright `1.58.2` (`Chromium 145.0.7632.6`) at `150 DPI` with `--cross-check-poppler` (`hayro-0.9.0` primary rasterizer, `poppler-26.03.0` cross-check, `pdf-extract-0.12.1` + `pdftotext-26.03.0` text verification). Gate criteria per page: exact page count, `MediaBox ±0.5 pt`, `MSSIM >= 0.9850`, AA-tolerant diff `<= 1.50%`, and `0` `U+FFFD` replacement characters.
+
+Run locally:
+
+```sh
+cargo xtask verify --cross-check-poppler --format json
+```
+
+Summary from `final_verify.json`: **4/7 fixtures pass full gate**, **mean MSSIM `0.9865`**; **7/7 pass** exact page count, `MediaBox`, AA-tolerant diff (`<= 1.50%`, max `1.13%`), and 100% Korean/English UTF-8 text integrity (`0` `U+FFFD`).
+
+| Fixture | Pages | Render (ms) | PDF (B) | Hayro MSSIM (per page) | Hayro AA Diff % | Poppler MSSIM (per page) | Poppler AA Diff % | UTF-8 `U+FFFD` | Status |
+|---|---:|---:|---:|---|---|---|---|---:|---|
+| `01-tailwind-invoice` | 1 | 11.32 | 32,478 | `0.9937` | `0.24%` | `0.9921` | `0.16%` | 0 | `pass` |
+| `02-korean-business-report` | 2 | 8.78 | 62,345 | `0.9566, 0.9780` | `1.13%, 0.54%` | `0.9570, 0.9784` | `1.07%, 0.55%` | 0 | `fail` (`SSIM`) |
+| `03-multipage-table` | 3 | 16.33 | 63,996 | `0.9949, 0.9943, 0.9975` | `0.18%, 0.21%, 0.06%` | `0.9800, 0.9749, 0.9911` | `0.64%, 0.72%, 0.27%` | 0 | `pass` |
+| `04-two-column-cv` | 1 | 4.36 | 30,963 | `0.9730` | `0.77%` | `0.9794` | `0.50%` | 0 | `fail` (`SSIM`) |
+| `05-paged-media` | 3 | 3.60 | 27,494 | `0.9939, 0.9890, 0.9934` | `0.13%, 0.34%, 0.24%` | `0.9954, 0.9911, 0.9958` | `0.07%, 0.27%, 0.15%` | 0 | `pass` |
+| `06-visual-styling-stress` | 1 | 4.10 | 70,545 | `0.9769` | `0.53%` | `0.9777` | `0.42%` | 0 | `fail` (`SSIM`) |
+| `07-edge-cases-stress` | 2 | 4.31 | 26,374 | `0.9878, 0.9950` | `0.27%, 0.19%` | `0.9884, 0.9936` | `0.25%, 0.21%` | 0 | `pass` |
+
+Verified root causes on the 3 fixtures below `0.9850` MSSIM:
+
+- **`hayro-0.9.0` asymmetric hinting (`02`, `04`, `06`)**: `hayro` enables TrueType hinting by default when `cmap` and `OS/2` tables exist in a font (Chrome `golden.pdf`), shifting stems by ~0.5 px at 150 DPI, whereas `krilla`/`subsetter 0.2.6` strips `cmap` and `OS/2` so `hayro` renders candidate text unhinted. Under Poppler (`pdftoppm`), glyph scans at identical coordinates on `04-two-column-cv` align pixel-for-pixel.
+- **`blitz-dom 0.3.0-beta.6` quantized inline block height (`02`, `04`)**: Parley layout inside `blitz-dom` runs with `quantize = true`, causing occasional `1 px` block-height rounding deltas on `<li>` items (`04-two-column-cv` and `02-korean-business-report`).
+- **Offline fixture font substitution & shadow rings (`06`)**: `xtask verify` runs with `--no-system-fonts` against `tests/fixtures/_fonts/`, so `<code>` resolves to `JetBrains Mono` rather than Chromium's system `Courier`, alongside minor multi-ring Gaussian blur approximation deltas on `box-shadow`.
+
+## Offline Security Sandbox
+
+Untrusted HTML templates should never reach internal metadata endpoints or arbitrary local files:
+
+- **Offline by default (`ResourcePolicy::offline()`)**: Blocks all `http://` and `https://` fetches unless `--allow-remote` or `ResourcePolicy::allow_remote()` / `allow_hosts(...)` is enabled.
+- **Canonical `--base-dir` confinement**: Local `file://` and relative assets are canonicalized and confined to `base_dir` (or the HTML file's canonical parent for `render_file`), blocking `..` traversal, sibling-prefix escapes, and dangling symlinks. Standard input (`-` / `render_html` without `base_dir`) denies all local file reads.
+- **SSRF protection on opt-in remote fetches**: Rejects loopback, RFC-1918 private, link-local (`169.254.0.0/16`, `fe80::/10`), and CGNAT (`100.64.0.0/10`) IP addresses without connecting, validates redirects against the same rules unless `--allow-private-ips` is set, and enforces per-asset/total size caps and timeouts.
+- **Safety lints & minimal runtime attack surface**: Workspace crates forbid `unsafe_code`, prevent `stdout` logging pollution, and drop `libfontconfig` dynamic C dependencies (`nochrome:slim` runs in an empty `scratch` container).
+
+See [`docs/research/font-resolution-and-subsetting.md`](docs/research/font-resolution-and-subsetting.md) for resource-loading and font discovery details.
+
+## Honest Limitations
+
+- **Static HTML + CSS print scope only**: No JavaScript engine or client-side DOM execution; JS-rendered dashboards or client-side charting libraries must be pre-rendered to static HTML/SVG first.
+- **Supported CSS surface**: Flexbox, CSS Grid, CSS variables, `calc()`, `@font-face` (`TTF`/`OTF`/`TTC`/`WOFF`/`WOFF2` + variable axes), `@page` (`size`, `margin`, `:first`, `@top-*`/`@bottom-*`, `counter(page)`/`counter(pages)`), `break-before`/`break-after`/`break-inside`, `orphans`/`widows`, `table` (`border-collapse`, repeating `<thead>`, `<tfoot>`), linear/radial/oklch gradients, `border-radius`, layered `box-shadow`, `opacity`, 2D `transform`, `overflow: hidden` clipping, inline SVG, and raster PNG/JPEG/GIF/WebP images.
+- **Excluded in v0.1**: JavaScript runtime, CSS animations/transitions/filters (`filter`, `backdrop-filter`), multi-column layout (`column-count`), interactive PDF forms (`AcroForm`), tagged PDF/UA accessibility trees, and default dictionary segmentation for Thai/Khmer (available behind optional `--features complex-scripts`).
+- **CFF (`OTF`) text extraction edge case**: In Poppler `pdftotext`, `OTF` CFF (`CID Type 0C`) subsets at inline style boundaries (observed with bundled `Pretendard` `.otf` around inline `<code>` elements) can repeat adjacent trailing characters during copy/extract, whereas TrueType (`TTF`) fonts (`Noto Sans KR`, `Inter`, `JetBrains Mono`) extract cleanly across all 7 verified fixtures with `0` `U+FFFD`.
+
+## License & Compliance
+
+All `nochrome` workspace crates are dual-licensed under:
 
 - [MIT License](LICENSE-MIT)
 - [Apache License, Version 2.0](LICENSE-APACHE)
 
 at your option.
+
+### Third-Party Notices
+
+`cargo metadata` and [`deny.toml`](deny.toml) audits verify **0** GPL, AGPL, or LGPL dependencies, **0** `yeslogic-fontconfig-sys`, **0** `anyrender`, **0** `blitz-paint`, and **0** `hayro` links in `nochrome-cli`.
+
+As permitted under MPL-2.0 Sections 1.7 and 3.3 ("Larger Work"), compiled binaries statically link **14** unmodified `MPL-2.0` Servo/Stylo/CSS crates via `blitz-dom` (`app_units`, `cssparser`, `cssparser-macros`, `dtoa-short`, `selectors`, `stylo`, `stylo_atoms`, `stylo_derive`, `stylo_dom`, `stylo_static_prefs`, `stylo_traits`, `to_shmem`, `to_shmem_derive`, `uluru`; `stylo_taffy` is `MIT OR Apache-2.0 OR MPL-2.0`), alongside embedded upstream assets (`default.css`, `moz-bullet-font.otf`, Compact-ICC-Profiles). Full dependency tables and asset attributions are published in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and embedded in the CLI via `nochrome --notices`.

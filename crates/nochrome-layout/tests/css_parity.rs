@@ -334,9 +334,9 @@ fn page_rules_parse_first_overrides_all_six_margin_boxes_and_styles() {
     assert_eq!(pr.first_page_margin_boxes.len(), 2);
 
     let first_spec = pr.spec_for_page(0);
-    assert!((first_spec.margin_top_px - 10.0 * PX_PER_MM).abs() < 0.1);
+    assert!((first_spec.margin_top_px - (10.0 * PX_PER_MM).round()).abs() < 1e-4);
     let page2_spec = pr.spec_for_page(1);
-    assert!((page2_spec.margin_top_px - 20.0 * PX_PER_MM).abs() < 0.1);
+    assert!((page2_spec.margin_top_px - (20.0 * PX_PER_MM).round()).abs() < 1e-4);
 
     let p1_boxes = pr.margin_boxes_for_page(0);
     assert!(
@@ -543,4 +543,395 @@ fn extracts_opacity_and_2d_transforms_including_origin_and_individual_props() {
     assert!((tc.matrix.c - 1.0).abs() < 1e-3);
     assert!((tc.matrix.e - 11.0).abs() < 1e-3);
     assert!((tc.matrix.f - 6.0).abs() < 1e-3);
+}
+
+#[test]
+fn page_margins_snap_to_integer_css_px_while_preserving_sheet_size() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: A4; margin: 16mm 14mm 18mm 22mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; width: 100px; }
+</style></head><body>
+  <div class="grid"><div>A</div><div>B</div></div>
+</body></html>"#;
+
+    let doc = layout_fixture(html);
+    let spec = doc.page_rules.spec_for_page(0);
+    assert!((spec.width_px - 210.0 * PX_PER_MM).abs() < 1e-4);
+    assert!((spec.height_px - 297.0 * PX_PER_MM).abs() < 1e-4);
+    assert_eq!(spec.margin_top_px, 60.0);
+    assert_eq!(spec.margin_left_px, 83.0);
+    assert!((spec.content_width_px() - 658.0).abs() < 1e-4);
+    assert!((spec.content_height_px() - 994.0).abs() < 1e-4);
+}
+
+#[test]
+fn collapsed_table_preserves_cell_insets_rounded_rows_and_per_cell_borders() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 794px 800px; margin: 53px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  table.ledger { width: 100%; border-collapse: collapse; font-size: 8.6pt; }
+  table.ledger th, table.ledger td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; }
+</style></head><body>
+  <table class="ledger">
+    <thead><tr><th>ID</th><th>Owner</th></tr></thead>
+    <tbody><tr><td>LD-001</td><td>Alice</td></tr></tbody>
+  </table>
+</body></html>"#;
+
+    let doc = layout_fixture(html);
+    let (_table_node, table) = find_first_table(&doc);
+    assert!(table.collapsed);
+    assert_eq!(table.cells.len(), 4);
+    let th0 = &table.cells[0];
+    assert!(
+        (th0.borders.top_w - 1.0).abs() < 0.05 && th0.borders.top_color.is_visible(),
+        "expected visible 1px top border on collapsed cell, got {:?}",
+        th0.borders
+    );
+    assert!(
+        (th0.x + th0.content_offset_x - 8.0).abs() <= 0.6,
+        "expected cell text inset at ~8.0px (1px border + 7px pad), got x={} + off={}",
+        th0.x,
+        th0.content_offset_x
+    );
+    for r in 0..table.row_tracks.len() {
+        let track_h = table.row_tracks[r].1 - table.row_tracks[r].0;
+        let cell_h = table
+            .cells
+            .iter()
+            .find(|c| c.row_index as usize == r)
+            .expect("row cell")
+            .height;
+        assert!(
+            (track_h - cell_h).abs() < 0.05,
+            "row {r} track height {track_h} drifted from cell.height {cell_h}"
+        );
+    }
+}
+
+#[test]
+fn collapsed_table_border_bottom_only_retains_zero_top_and_distinct_bottom_widths() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 600px 400px; margin: 20px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  table.inv { width: 100%; border-collapse: collapse; }
+  table.inv th { border-bottom: 2px solid #0f172a; padding: 8px 6px; text-align: left; }
+  table.inv td { border-bottom: 1.5px solid #e2e8f0; padding: 10px 6px; }
+</style></head><body>
+  <table class="inv">
+    <thead><tr><th>Description</th><th>Total</th></tr></thead>
+    <tbody><tr><td>Cluster</td><td>$100</td></tr></tbody>
+  </table>
+</body></html>"#;
+
+    let doc = layout_fixture(html);
+    let (_table_node, table) = find_first_table(&doc);
+    let th = table.cells.iter().find(|c| c.row_index == 0).unwrap();
+    let td = table.cells.iter().find(|c| c.row_index == 1).unwrap();
+    assert_eq!(th.borders.top_w, 0.0);
+    assert_eq!(th.borders.left_w, 0.0);
+    assert!((th.borders.bottom_w - 2.0).abs() < 0.05);
+    assert!(th.borders.bottom_color.is_visible());
+    assert_eq!(td.borders.top_w, 0.0);
+    // Both Blink/Chromium and Stylo snap 1.5px borders to 1.0px at 1x DPR.
+    assert!((td.borders.bottom_w - 1.0).abs() < 0.05);
+    assert!(td.borders.bottom_color.is_visible());
+}
+
+#[test]
+fn collapsed_table_four_column_percent_widths_do_not_overflow_outer_right_border() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 794px 600px; margin: 53px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  table.ledger { width: 100%; border-collapse: collapse; font-size: 8.6pt; }
+  table.ledger th, table.ledger td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; }
+</style></head><body>
+  <table class="ledger">
+    <thead>
+      <tr>
+        <th style="width: 14%;">Code</th>
+        <th style="width: 34%;">Vendor</th>
+        <th style="width: 30%;">Category</th>
+        <th style="width: 22%;">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>LD-001</td><td>Alpha</td><td>Cloud</td><td>100</td></tr>
+    </tbody>
+  </table>
+</body></html>"#;
+
+    let doc = layout_fixture(html);
+    let (table_node, table) = find_first_table(&doc);
+    assert!((table_node.width - 688.0).abs() < 0.1);
+    assert_eq!(table.col_tracks.len(), 4);
+    assert!(
+        table.col_tracks[0].0 >= 0.5,
+        "outer left border must fit inside table [0..688], got col0={:?}",
+        table.col_tracks[0]
+    );
+    assert!(
+        table.col_tracks[3].1 <= 687.2,
+        "outer right border must fit inside table [0..688] without clipping, got col3={:?}",
+        table.col_tracks[3]
+    );
+    assert!(
+        (table.col_tracks[1].0 - 97.18).abs() < 0.15
+            && (table.col_tracks[2].0 - 330.76).abs() < 0.15
+            && (table.col_tracks[3].0 - 536.86).abs() < 0.15,
+        "unexpected column starts: {:?}",
+        table.col_tracks
+    );
+}
+
+#[test]
+fn odd_width_two_col_grid_preserves_half_pixel_text_offset_with_snapped_border_box() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 794px 600px; margin: 60.5px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .panel { border: 1px solid #cbd5e1; padding: 14px; }
+</style></head><body>
+  <div class="grid">
+    <div class="panel">Left</div>
+    <div class="panel">Right</div>
+  </div>
+</body></html>"#;
+
+    let doc = layout_fixture(html);
+    let mut inline_positions = Vec::new();
+    for (nid, node) in doc.nodes.iter().enumerate() {
+        if let LayoutNodeKind::InlineRoot { inline_id } = &node.kind {
+            // Walk up parents? Instead find parent .panel nodes via FlexOrGrid children.
+            let _ = (nid, inline_id);
+        }
+    }
+    let grid = doc
+        .nodes
+        .iter()
+        .find(|n| matches!(n.kind, LayoutNodeKind::FlexOrGrid { .. }))
+        .expect("grid node");
+    let LayoutNodeKind::FlexOrGrid { children, .. } = &grid.kind else {
+        unreachable!();
+    };
+    assert_eq!(children.len(), 2);
+    let left_panel = &doc.nodes[children[0].0];
+    let right_panel = &doc.nodes[children[1].0];
+    assert_eq!(right_panel.location_x.fract(), 0.0);
+
+    let find_inline = |root_id: IrNodeId| -> (f32, f32) {
+        let mut stack = vec![(0.0_f32, root_id)];
+        while let Some((acc_x, id)) = stack.pop() {
+            let n = &doc.nodes[id.0];
+            match &n.kind {
+                LayoutNodeKind::InlineRoot { inline_id } => {
+                    let il = &doc.inline_layouts[*inline_id];
+                    return (acc_x, il.text_offset_x);
+                }
+                LayoutNodeKind::Block { children, .. }
+                | LayoutNodeKind::FlexOrGrid { children, .. } => {
+                    for &cid in children {
+                        let cn = &doc.nodes[cid.0];
+                        stack.push((acc_x + cn.location_x, cid));
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("expected InlineRoot inside panel");
+    };
+    let (lx, l_off) = find_inline(left_panel.id);
+    let (rx, r_off) = find_inline(right_panel.id);
+    inline_positions.push(left_panel.location_x + lx + l_off);
+    inline_positions.push(right_panel.location_x + rx + r_off);
+    // 673px width with 14px gap => 329.5px columns; right card starts at 343.5px unrounded vs 344.0px rounded.
+    assert!((inline_positions[0] - 15.0).abs() < 0.05);
+    assert!(
+        (inline_positions[1] - (343.5 + 15.0)).abs() < 0.05,
+        "expected subpixel right column text X=358.5, got {}",
+        inline_positions[1]
+    );
+}
+
+#[test]
+fn break_before_page_resets_vertical_unrounded_delta_and_avoids_line_quantization_drift() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 794px 1123px; margin: 22mm 18mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-size: 10pt; line-height: 1.55; }
+  .p1-fract { font-size: 10.5pt; line-height: 1.43; }
+  .p2 { break-before: page; page-break-before: always; }
+  .p2 h3 { font-size: 11pt; margin-bottom: 6px; }
+</style></head><body>
+  <div class="p1-fract">Fractional height cover block<br>Second line on page 1</div>
+  <section class="p2">
+    <h3>Heading</h3>
+    <p>First line of paragraph on page two wraps onto a second line cleanly.</p>
+  </section>
+</body></html>"#;
+
+    let mut p2_para_doc = layout_fixture(html);
+    let _ = &mut p2_para_doc;
+    // Also force wrap with narrow width on p2 paragraph to inspect multi-line progression.
+    let narrow_html = html.replace("size: 794px 1123px;", "size: 400px 1123px;");
+    let doc = layout_fixture(&narrow_html);
+    let p2_sec = doc
+        .nodes
+        .iter()
+        .find(|n| n.break_hints.break_before == Some(nochrome_ir::BreakMode::Page))
+        .expect("break-before page section");
+    let LayoutNodeKind::Block { children, .. } = &p2_sec.kind else {
+        panic!("expected block section");
+    };
+    let mut inline_ids = Vec::new();
+    let mut stack = children.clone();
+    while let Some(id) = stack.pop() {
+        let n = &doc.nodes[id.0];
+        match &n.kind {
+            LayoutNodeKind::InlineRoot { inline_id } => inline_ids.push((n.location_y, *inline_id)),
+            LayoutNodeKind::Block { children, .. }
+            | LayoutNodeKind::FlexOrGrid { children, .. } => {
+                stack.extend(children.iter().copied());
+            }
+            _ => {}
+        }
+    }
+    let para_inline_id = inline_ids
+        .into_iter()
+        .find(|(_, id)| doc.inline_layouts[*id].lines.len() >= 2)
+        .map(|(_, id)| id)
+        .expect("multi-line paragraph on page 2");
+    let para = &doc.inline_layouts[para_inline_id];
+    let step = para.lines[1].runs[0].baseline_y - para.lines[0].runs[0].baseline_y;
+    let expected_step_64 = ((20.666_666_f32 * 64.0).floor()) / 64.0;
+    assert!(
+        (step - expected_step_64).abs() < 0.05,
+        "expected unquantized 1/64px line step ~{expected_step_64}, got {step}"
+    );
+    // Line 0 baseline inside section should be uncontaminated by page 1's fractional block (~0.0 delta vs page 1).
+    let single_page =
+        narrow_html.replace("Fractional height cover block<br>Second line on page 1", "");
+    let ref_doc = layout_fixture(&single_page);
+    let ref_sec = ref_doc
+        .nodes
+        .iter()
+        .find(|n| n.break_hints.break_before == Some(nochrome_ir::BreakMode::Page))
+        .expect("ref section");
+    let LayoutNodeKind::Block { children: r_ch, .. } = &ref_sec.kind else {
+        panic!("expected block section");
+    };
+    let mut ref_inline = None;
+    let mut r_stack = r_ch.clone();
+    while let Some(id) = r_stack.pop() {
+        let n = &ref_doc.nodes[id.0];
+        if let LayoutNodeKind::InlineRoot { inline_id } = &n.kind
+            && ref_doc.inline_layouts[*inline_id].lines.len() >= 2
+        {
+            ref_inline = Some(&ref_doc.inline_layouts[*inline_id]);
+        } else if let LayoutNodeKind::Block { children, .. } = &n.kind {
+            r_stack.extend(children.iter().copied());
+        }
+    }
+    let ref_para = ref_inline.expect("ref para");
+    assert!(
+        (para.text_offset_y - ref_para.text_offset_y).fract().abs() < 0.15
+            || (para.text_offset_y - ref_para.text_offset_y).abs() < 0.15,
+        "page 1 fractional height leaked into page 2 text_offset_y: {} vs ref {}",
+        para.text_offset_y,
+        ref_para.text_offset_y
+    );
+}
+
+#[test]
+fn collapsed_table_cells_align_exactly_with_layout_unit_row_tracks_across_forty_rows() {
+    let mut rows_html = String::new();
+    for i in 1..=40 {
+        rows_html.push_str(&format!("<tr><td>R{i:03}</td><td>Item {i}</td></tr>"));
+    }
+    let html = format!(
+        r#"<!DOCTYPE html>
+<html><head><style>
+  @page {{ size: 600px 800px; margin: 20px; }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 8.6pt; line-height: 1.4; }}
+  th, td {{ border: 1px solid #cbd5e1; padding: 5px 7px; }}
+</style></head><body>
+  <table>
+    <thead><tr><th>Code</th><th>Label</th></tr></thead>
+    <tbody>{rows_html}</tbody>
+  </table>
+</body></html>"#
+    );
+
+    let doc = layout_fixture(&html);
+    let (_table_node, table) = find_first_table(&doc);
+    assert_eq!(table.row_tracks.len(), 41);
+    for r in 0..table.row_tracks.len() {
+        let (t0, t1) = table.row_tracks[r];
+        // Track height is quantized to 1/64 px Blink LayoutUnit.
+        let h64 = (t1 - t0) * 64.0;
+        assert!(
+            (h64 - h64.round()).abs() < 1e-3,
+            "row {r} height {} is not 1/64px aligned",
+            t1 - t0
+        );
+        for cell in table.cells.iter().filter(|c| c.row_index as usize == r) {
+            assert!(
+                (cell.y - t0).abs() < 0.01,
+                "row {r} cell.y {} diverged from row_track.0 {t0}",
+                cell.y
+            );
+        }
+    }
+}
+
+#[test]
+fn collapsed_table_four_column_percent_widths_with_tfoot_colspan_match_chrome_grid() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 700px 600px; margin: 6px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.6pt; }
+  th, td { border: 1px solid #cbd5e1; padding: 5px 7px; }
+</style></head><body>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 14%;">A</th>
+        <th style="width: 34%;">B</th>
+        <th style="width: 30%;">C</th>
+        <th style="width: 22%;">D</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>R1</td><td>B1</td><td>C1</td><td>100</td></tr>
+    </tbody>
+    <tfoot>
+      <tr><td colspan="3">Total</td><td>100</td></tr>
+    </tfoot>
+  </table>
+</body></html>"#;
+
+    let doc = layout_fixture(html);
+    let (_table_node, table) = find_first_table(&doc);
+    assert_eq!(table.col_tracks.len(), 4);
+    let col0_end = table.col_tracks[0].1;
+    let col1_end = table.col_tracks[1].1;
+    assert!(
+        (col0_end - 96.18).abs() < 0.2,
+        "expected Chrome collapsed Col 0 right edge ~96.18 (not ~96.62), got {col0_end} ({:?})",
+        table.col_tracks
+    );
+    assert!(
+        (col1_end - 329.76).abs() < 0.25,
+        "expected Chrome collapsed Col 1 right edge ~329.76, got {col1_end} ({:?})",
+        table.col_tracks
+    );
 }

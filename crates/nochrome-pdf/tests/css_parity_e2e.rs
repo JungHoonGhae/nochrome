@@ -15,8 +15,30 @@ struct DenyAllFetcher;
 impl LayoutResourceFetcher for DenyAllFetcher {
     fn fetch(
         &self,
-        _req: &LayoutResourceRequest,
+        req: &LayoutResourceRequest,
     ) -> Result<LayoutResourceResponse, LayoutResourceError> {
+        if let Some(rest) = req.url.strip_prefix("data:")
+            && let Some((meta, payload)) = rest.split_once(',')
+            && meta
+                .split(';')
+                .any(|part| part.trim().eq_ignore_ascii_case("base64"))
+        {
+            use base64::Engine as _;
+            let cleaned: String = payload
+                .chars()
+                .filter(|c| !c.is_ascii_whitespace())
+                .collect();
+            let decoded = base64::engine::general_purpose::STANDARD
+                .decode(cleaned)
+                .map_err(|e| LayoutResourceError::LoadFailed {
+                    reason: format!("invalid base64 data URI: {e}"),
+                })?;
+            return Ok(LayoutResourceResponse {
+                bytes: Arc::from(decoded.into_boxed_slice()),
+                content_type: None,
+                final_url: None,
+            });
+        }
         Err(LayoutResourceError::Blocked {
             reason: "offline test".to_string(),
         })
@@ -492,6 +514,312 @@ fn transforms_move_and_scale_elements_and_multipage_layers_do_not_panic() {
         assert!(
             shifted.2 > 180 && shifted.0 < 60,
             "translated box missing at (160, 96), got {shifted:?}"
+        );
+    }
+}
+
+#[test]
+fn inline_block_pills_and_negative_margin_badges_render_and_extract_text() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 400px 240px; margin: 20px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .pill {
+    display: inline-block;
+    background: #16a34a;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 10px;
+    padding: 4px 10px;
+    border-radius: 9999px;
+  }
+  .neg-card {
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    padding: 14px;
+    margin-top: 28px;
+  }
+  .neg-badge {
+    display: inline-block;
+    margin-top: -24px;
+    margin-bottom: 6px;
+    background: #1d4ed8;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+  }
+</style></head><body>
+  <div><div class="pill">PAID</div></div>
+  <div class="neg-card">
+    <div class="neg-badge">NEGATIVE MARGIN BADGE</div>
+    <p>Card body</p>
+  </div>
+</body></html>"#;
+
+    let pdf = render_html_to_pdf(html);
+    if let Some(txt) = run_pdftotext(&pdf) {
+        assert!(
+            txt.contains("PAID"),
+            "missing PAID in extracted text: {txt}"
+        );
+        assert!(
+            txt.contains("NEGATIVE MARGIN BADGE"),
+            "missing NEGATIVE MARGIN BADGE in extracted text: {txt}"
+        );
+        assert!(
+            txt.contains("Card body"),
+            "missing Card body in extracted text: {txt}"
+        );
+    }
+    if let Some(pages) = rasterize_pdf_pages_ppm(&pdf) {
+        let img = &pages[0];
+        // Green pill left padding interior at (23, 28) in CSS px (origin 20,20 + 3px left pad)
+        let green = img.pixel_at_css_px(23.0, 28.0);
+        assert!(
+            green.1 > 140 && green.0 < 40 && green.2 < 90,
+            "expected green inline-block pill background, got {green:?}"
+        );
+    }
+}
+
+#[test]
+fn raster_png_alpha_and_rounded_jpeg_images_render_into_pdf() {
+    // 2x2 RGBA PNG: (0,0) transparent, (1,0) solid red, (0,1) solid green, (1,1) solid blue.
+    // Scaled up to 80x80 inside #0000ff / #e2e8f0 frame, then 80x80 JPEG with border-radius: 8px.
+    let html = include_str!("../../../tests/fixtures/06-visual-styling-stress/index.html");
+    let pdf = render_html_to_pdf(html);
+    assert!(pdf.starts_with(b"%PDF-"));
+    if let Some(pages) = rasterize_pdf_pages_ppm(&pdf) {
+        let img = &pages[0];
+        // Embedded PNG alpha card (~right half, y ~ 530 CSS px) and JPEG card (~y ~ 690 CSS px).
+        let png_sample = img.pixel_at_css_px(510.0, 500.0);
+        assert!(
+            png_sample != (255, 255, 255),
+            "expected rendered raster PNG pixels, got {png_sample:?}"
+        );
+        let jpg_sample = img.pixel_at_css_px(620.0, 690.0);
+        assert!(
+            jpg_sample != (255, 255, 255),
+            "expected rendered raster JPEG pixels, got {jpg_sample:?}"
+        );
+    }
+}
+
+#[test]
+fn collapsed_table_border_bottom_only_draws_horizontal_rules_without_top_or_vertical_borders() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 400px 240px; margin: 20px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  table.inv { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.inv th { border-bottom: 4px solid #0f172a; padding: 8px 6px; text-align: left; }
+  table.inv td { border-bottom: 2px solid #dc2626; padding: 10px 6px; }
+</style></head><body>
+  <table class="inv">
+    <thead><tr><th style="width:50%;">Item</th><th style="width:50%;">Price</th></tr></thead>
+    <tbody><tr><td>Plan</td><td>$50</td></tr></tbody>
+  </table>
+</body></html>"#;
+
+    let pdf = render_html_to_pdf(html);
+    if let Some(pages) = rasterize_pdf_pages_ppm(&pdf) {
+        let img = &pages[0];
+        // Top of table (y=20.5 CSS px) must remain white (no top border).
+        let top_px = img.pixel_at_css_px(100.0, 20.5);
+        assert!(
+            top_px.0 > 240 && top_px.1 > 240 && top_px.2 > 240,
+            "unexpected top border on border-bottom-only table: {top_px:?}"
+        );
+        // Column seam mid-cell (x=200, y=30) must remain white (no vertical border).
+        let mid_v = img.pixel_at_css_px(200.0, 30.0);
+        assert!(
+            mid_v.0 > 240 && mid_v.1 > 240 && mid_v.2 > 240,
+            "unexpected vertical border on border-bottom-only table: {mid_v:?}"
+        );
+        // Find the dark #0f172a header bottom border along x=200 between y=35..75 and red td bottom border below it.
+        let mut saw_dark_th_border = false;
+        let mut saw_red_td_border = false;
+        for y in 35..120 {
+            let p = img.pixel_at_css_px(200.0, y as f32);
+            if p.0 < 30 && p.1 < 40 && p.2 < 60 {
+                saw_dark_th_border = true;
+            }
+            if p.0 > 180 && p.1 < 80 && p.2 < 80 {
+                saw_red_td_border = true;
+            }
+        }
+        assert!(saw_dark_th_border, "missing #0f172a th bottom border");
+        assert!(saw_red_td_border, "missing #dc2626 td bottom border");
+    }
+}
+
+#[test]
+fn dashed_and_dotted_borders_leave_gaps_along_edges() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 300px 200px; margin: 20px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .dashed-box { width: 200px; height: 40px; border: 2px dashed #64748b; }
+</style></head><body>
+  <div class="dashed-box"></div>
+</body></html>"#;
+
+    let pdf = render_html_to_pdf(html);
+    if let Some(pages) = rasterize_pdf_pages_ppm(&pdf) {
+        let img = &pages[0];
+        // Sample along top border centerline (y=21 CSS px, x=25..215 CSS px) -> must contain BOTH dark dash and white gap pixels.
+        let mut dark = 0usize;
+        let mut white = 0usize;
+        for x in 25..215 {
+            let p = img.pixel_at_css_px(x as f32, 21.0);
+            if p.0 < 160 && p.1 < 170 && p.2 < 190 {
+                dark += 1;
+            } else if p.0 > 240 && p.1 > 240 && p.2 > 240 {
+                white += 1;
+            }
+        }
+        assert!(
+            dark > 30,
+            "expected dashed stroke segments, got dark={dark}"
+        );
+        assert!(
+            white > 20,
+            "expected white gaps in dashed border (rendered solid?), got white={white}"
+        );
+    }
+}
+
+#[test]
+fn callout_multi_color_rounded_border_clips_left_accent_inside_radius() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 300px 160px; margin: 20px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .callout {
+    background: #fffbeb;
+    border: 1px solid #f59e0b;
+    border-left: 6px solid #d97706;
+    border-radius: 10px;
+    padding: 12px;
+    width: 240px;
+    height: 60px;
+  }
+</style></head><body>
+  <div class="callout">Notice</div>
+</body></html>"#;
+
+    let pdf = render_html_to_pdf(html);
+    if let Some(pages) = rasterize_pdf_pages_ppm(&pdf) {
+        let img = &pages[0];
+        // Extreme top-left corner at (20.8, 20.8) lies outside the 10px rounded corner arc and must stay white.
+        let corner = img.pixel_at_css_px(20.8, 20.8);
+        assert!(
+            corner.0 > 240 && corner.1 > 240 && corner.2 > 240,
+            "expected rounded top-left outer corner to remain white without square bleed, got {corner:?}"
+        );
+        // Inside left accent bar at middle height (23, 50) must be orange (#d97706).
+        let bar = img.pixel_at_css_px(23.0, 50.0);
+        assert!(
+            bar.0 > 180 && bar.1 < 160 && bar.2 < 40,
+            "expected left accent bar color, got {bar:?}"
+        );
+    }
+}
+
+#[test]
+fn inline_padded_code_pill_expands_line_and_paints_background() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 420px 160px; margin: 20px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; font-size: 13px; color: #0f172a; }
+  code {
+    background: #e2e8f0;
+    padding: 1px 6px;
+    border-radius: 3px;
+  }
+</style></head><body>
+  <p>Before <code>break-before: page</code> After</p>
+</body></html>"#;
+
+    let pdf = render_html_to_pdf(html);
+    let html_unpadded = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 420px 160px; margin: 20px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; font-size: 13px; color: #0f172a; }
+  code { background: #e2e8f0; }
+</style></head><body>
+  <p>Before <code>break-before: page</code> After</p>
+</body></html>"#;
+    let pdf_unpadded = render_html_to_pdf(html_unpadded);
+
+    if let (Some(pages_pad), Some(pages_unpad)) = (
+        rasterize_pdf_pages_ppm(&pdf),
+        rasterize_pdf_pages_ppm(&pdf_unpadded),
+    ) {
+        // "After" ends further right in padded version due to 6+6=12px horizontal padding.
+        let right_dark_x = |img: &PpmImage| -> Option<u32> {
+            (20..380).rev().find(|&x| {
+                (20..42).any(|y| {
+                    let p = img.pixel_at_css_px(x as f32, y as f32);
+                    p.0 < 120 && p.1 < 120 && p.2 < 120
+                })
+            })
+        };
+        let x_pad = right_dark_x(&pages_pad[0]).expect("rightmost text in padded");
+        let x_unpad = right_dark_x(&pages_unpad[0]).expect("rightmost text in unpadded");
+        assert!(
+            x_pad >= x_unpad + 9,
+            "expected padded inline pill to push following word right by ~12px (got x_pad={x_pad}, x_unpad={x_unpad})"
+        );
+    }
+}
+
+#[test]
+fn unordered_and_ordered_list_markers_render_outside_items() {
+    let html = r#"<!DOCTYPE html>
+<html><head><style>
+  @page { size: 420px 260px; margin: 20px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; font-size: 13px; color: #0f172a; }
+  ul, ol { margin-left: 24px; }
+</style></head><body>
+  <ul>
+    <li>Top bullet
+      <ul><li>Nested circle</li></ul>
+    </li>
+  </ul>
+  <ol>
+    <li>First numbered item</li>
+    <li>Second numbered item</li>
+  </ol>
+</body></html>"#;
+
+    let pdf = render_html_to_pdf(html);
+    if let Some(txt) = run_pdftotext(&pdf) {
+        assert!(
+            txt.contains("1."),
+            "expected ordered marker '1.' in PDF text: {txt}"
+        );
+        assert!(
+            txt.contains("2."),
+            "expected ordered marker '2.' in PDF text: {txt}"
+        );
+    }
+    if let Some(pages) = rasterize_pdf_pages_ppm(&pdf) {
+        let img = &pages[0];
+        // Outer ul bullet sits in gutter x=24..43, y=20..36; inner ul circle sits in gutter x=44..67, y=35..54.
+        let has_outer_bullet = (24..43).any(|x| {
+            (20..36).any(|y| {
+                let p = img.pixel_at_css_px(x as f32, y as f32);
+                p.0 < 80 && p.1 < 80 && p.2 < 80
+            })
+        });
+        assert!(
+            has_outer_bullet,
+            "expected outer ul bullet disc in left gutter"
         );
     }
 }

@@ -16,19 +16,20 @@ pub const PX_PER_MM: f32 = PX_PER_INCH / MM_PER_INCH;
 
 pub use diagnostics::{InternalWarning, InternalWarningCode};
 pub use geometry::{
-    Affine2D, BackgroundGradientIr, BorderEdges, BoxShadowIr, ColorRgba, CornerRadii,
-    GradientStopIr, NodeVisualEffects, RectPx, TransformIr,
+    Affine2D, BackgroundGradientIr, BorderEdges, BorderStyleKind, BoxShadowIr, ColorRgba,
+    CornerRadii, GradientStopIr, NodeVisualEffects, RectPx, TransformIr,
 };
 pub use layout::{
-    DocumentMetadataIr, FontBlobRef, InlineLayoutIr, InlineLineIr, InlineRunIr, InlineSpanBgIr,
-    IrNodeId, LayoutDocument, LayoutNode, LayoutNodeKind, ShapedGlyphIr, SharedFontBytes,
-    TableCellContent, TableCellIr, TableLayoutIr, TableRowGroupKind, TableRowIr,
+    BulletShape, DocumentMetadataIr, FontBlobRef, InlineLayoutIr, InlineLineIr, InlineRunIr,
+    InlineSpanBgIr, IrNodeId, LayoutDocument, LayoutNode, LayoutNodeKind, ListMarkerIr,
+    ListMarkerKindIr, RasterImageIr, ShapedGlyphIr, SharedFontBytes, TableCellContent, TableCellIr,
+    TableLayoutIr, TableRowGroupKind, TableRowIr,
 };
 pub use page::{
     BreakMode, CounterStyle, EdgeInsetsPx, MarginBoxRule, MarginContentPart, MarginTextAlign,
     MarginVerticalAlign, NodeBreakHints, PageBoxSpec, PageRuleSet, resolve_margin_boxes_for_page,
 };
 pub use paginated::{
-    CollapsedTableGrid, FragmentKind, PageFragment, PageSpec, PaginatedDocument,
-    PaginationDiagnostics,
+    CollapsedBorderSegment, CollapsedTableGrid, FragmentKind, PageFragment, PageSpec,
+    PaginatedDocument, PaginationDiagnostics,
 };

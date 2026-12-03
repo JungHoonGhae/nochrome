@@ -38,13 +38,28 @@ impl ColorRgba {
     }
 }
 
-/// Per-side CSS border widths (px) and resolved sRGB colors.
+/// CSS border line style relevant to rendering and collapsed-border conflict resolution.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BorderStyleKind {
+    #[default]
+    None,
+    Hidden,
+    Solid,
+    Dashed,
+    Dotted,
+}
+
+/// Per-side CSS border widths (px), styles, and resolved sRGB colors.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BorderEdges {
     pub top_w: f32,
     pub right_w: f32,
     pub bottom_w: f32,
     pub left_w: f32,
+    pub top_style: BorderStyleKind,
+    pub right_style: BorderStyleKind,
+    pub bottom_style: BorderStyleKind,
+    pub left_style: BorderStyleKind,
     pub top_color: ColorRgba,
     pub right_color: ColorRgba,
     pub bottom_color: ColorRgba,
@@ -57,11 +72,33 @@ impl BorderEdges {
         right_w: 0.0,
         bottom_w: 0.0,
         left_w: 0.0,
+        top_style: BorderStyleKind::None,
+        right_style: BorderStyleKind::None,
+        bottom_style: BorderStyleKind::None,
+        left_style: BorderStyleKind::None,
         top_color: ColorRgba::TRANSPARENT,
         right_color: ColorRgba::TRANSPARENT,
         bottom_color: ColorRgba::TRANSPARENT,
         left_color: ColorRgba::TRANSPARENT,
     };
+
+    /// Uniform solid border across all four sides.
+    pub const fn solid_all(width: f32, color: ColorRgba) -> Self {
+        Self {
+            top_w: width,
+            right_w: width,
+            bottom_w: width,
+            left_w: width,
+            top_style: BorderStyleKind::Solid,
+            right_style: BorderStyleKind::Solid,
+            bottom_style: BorderStyleKind::Solid,
+            left_style: BorderStyleKind::Solid,
+            top_color: color,
+            right_color: color,
+            bottom_color: color,
+            left_color: color,
+        }
+    }
 
     /// Returns `true` if any border edge has positive width and visible color.
     #[inline]
