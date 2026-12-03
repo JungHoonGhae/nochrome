@@ -25,9 +25,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-nanum poppler-utils
 
+      # Pin to 1.94.1 (matching docker/Dockerfile.slim) for deterministic clippy -D warnings across Rust releases
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: stable
+          toolchain: '1.94.1'
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
@@ -75,11 +76,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: licenses bans sources
+          command-arguments: licenses bans sources
+          rust-version: '1.94.1'
