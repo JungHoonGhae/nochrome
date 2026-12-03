@@ -1,8 +1,9 @@
 use nochrome_ir::{
-    BorderEdges, BreakMode, ColorRgba, CornerRadii, DocumentMetadataIr, FragmentKind,
-    InlineLayoutIr, InlineLineIr, IrNodeId, LayoutDocument, LayoutNode, LayoutNodeKind,
-    NodeBreakHints, PageBoxSpec, PageRuleSet, TableCellContent, TableCellIr, TableLayoutIr,
-    TableRowGroupKind, TableRowIr,
+    Affine2D, BackgroundGradientIr, BorderEdges, BoxShadowIr, BreakMode, ColorRgba, CornerRadii,
+    DocumentMetadataIr, FragmentKind, GradientStopIr, InlineLayoutIr, InlineLineIr, IrNodeId,
+    LayoutDocument, LayoutNode, LayoutNodeKind, MarginBoxRule, MarginContentPart, NodeBreakHints,
+    NodeVisualEffects, PageBoxSpec, PageRuleSet, TableCellContent, TableCellIr, TableLayoutIr,
+    TableRowGroupKind, TableRowIr, TransformIr,
 };
 use nochrome_paginate::{PaginationError, PaginationOptions, paginate};
 
@@ -18,6 +19,7 @@ fn simple_page_rules(content_w: f32, content_h: f32) -> PageRuleSet {
         },
         first_page: None,
         margin_boxes: Vec::new(),
+        first_page_margin_boxes: Vec::new(),
         page_rule_count: 1,
     }
 }
@@ -38,6 +40,7 @@ fn block_node(
         bg_color: ColorRgba::TRANSPARENT,
         borders: BorderEdges::ZERO,
         radii: CornerRadii::default(),
+        effects: NodeVisualEffects::default(),
         break_hints: NodeBreakHints {
             break_inside,
             break_before: None,
@@ -74,6 +77,7 @@ fn splits_inline_lines_at_exact_line_boundaries_without_clipping() {
                 bg_color: ColorRgba::TRANSPARENT,
                 borders: BorderEdges::ZERO,
                 radii: CornerRadii::default(),
+                effects: NodeVisualEffects::default(),
                 break_hints: NodeBreakHints::default(),
                 kind: LayoutNodeKind::InlineRoot { inline_id: 0 },
             },
@@ -202,6 +206,7 @@ fn table_orphan_header_pushes_table_and_repeats_thead_with_colspan_borders() {
                 bg_color: ColorRgba::TRANSPARENT,
                 borders: BorderEdges::ZERO,
                 radii: CornerRadii::default(),
+                effects: NodeVisualEffects::default(),
                 content: TableCellContent::Blocks(Vec::new()),
                 content_offset_x: 0.0,
                 content_offset_y: 0.0,
@@ -217,6 +222,7 @@ fn table_orphan_header_pushes_table_and_repeats_thead_with_colspan_borders() {
                 bg_color: ColorRgba::TRANSPARENT,
                 borders: BorderEdges::ZERO,
                 radii: CornerRadii::default(),
+                effects: NodeVisualEffects::default(),
                 content: TableCellContent::Blocks(Vec::new()),
                 content_offset_x: 0.0,
                 content_offset_y: 0.0,
@@ -231,6 +237,7 @@ fn table_orphan_header_pushes_table_and_repeats_thead_with_colspan_borders() {
                 bg_color: ColorRgba::TRANSPARENT,
                 borders: BorderEdges::ZERO,
                 radii: CornerRadii::default(),
+                effects: NodeVisualEffects::default(),
                 content: TableCellContent::Blocks(Vec::new()),
                 content_offset_x: 0.0,
                 content_offset_y: 0.0,
@@ -247,6 +254,7 @@ fn table_orphan_header_pushes_table_and_repeats_thead_with_colspan_borders() {
         bg_color: ColorRgba::TRANSPARENT,
         borders: BorderEdges::ZERO,
         radii: CornerRadii::default(),
+        effects: NodeVisualEffects::default(),
         break_hints: NodeBreakHints::default(),
         kind: LayoutNodeKind::Table(TableLayoutIr {
             row_tracks,
@@ -332,6 +340,7 @@ fn flex_grid_row_co_aligns_parallel_columns() {
         bg_color: ColorRgba::TRANSPARENT,
         borders: BorderEdges::ZERO,
         radii: CornerRadii::default(),
+        effects: NodeVisualEffects::default(),
         break_hints: NodeBreakHints::default(),
         kind: LayoutNodeKind::FlexOrGrid {
             children: vec![IrNodeId(2), IrNodeId(3)],
@@ -395,4 +404,231 @@ fn enforces_max_pages_limit() {
     )
     .unwrap_err();
     assert_eq!(err, PaginationError::MaxPagesExceeded { max_pages: 3 });
+}
+
+#[test]
+fn preserves_first_page_specs_and_margin_box_overrides() {
+    let default_page = PageBoxSpec {
+        width_px: 500.0,
+        height_px: 140.0,
+        margin_top_px: 20.0,
+        margin_right_px: 0.0,
+        margin_bottom_px: 20.0,
+        margin_left_px: 0.0,
+    };
+    let first_page = PageBoxSpec {
+        width_px: 500.0,
+        height_px: 100.0,
+        margin_top_px: 10.0,
+        margin_right_px: 0.0,
+        margin_bottom_px: 10.0,
+        margin_left_px: 0.0,
+    };
+    let doc = LayoutDocument {
+        root: Some(IrNodeId(0)),
+        nodes: vec![block_node(0, 0.0, 220.0, Vec::new(), None)],
+        inline_layouts: Vec::new(),
+        svg_sources: Vec::new(),
+        page_rules: PageRuleSet {
+            default_page,
+            first_page: Some(first_page),
+            margin_boxes: vec![MarginBoxRule {
+                area: "top-right".to_string(),
+                content_parts: vec![MarginContentPart::Literal("Header".to_string())],
+                ..MarginBoxRule::default()
+            }],
+            first_page_margin_boxes: vec![MarginBoxRule {
+                area: "top-right".to_string(),
+                suppress: true,
+                ..MarginBoxRule::default()
+            }],
+            page_rule_count: 2,
+        },
+        metadata: DocumentMetadataIr::default(),
+        margin_font_fallback: None,
+    };
+
+    let plan = paginate(doc, &PaginationOptions::default()).unwrap();
+    assert_eq!(plan.pages.len(), 3);
+    assert_eq!(plan.pages[0].content_height_px, 80.0);
+    assert_eq!(plan.pages[1].content_height_px, 100.0);
+    assert!(plan.margin_boxes_for_page(0).is_empty());
+    assert_eq!(plan.margin_boxes_for_page(1).len(), 1);
+}
+
+#[test]
+fn emits_balanced_layer_nesting_with_gradients_and_shadows() {
+    let mut parent = block_node(0, 0.0, 100.0, vec![IrNodeId(1)], None);
+    parent.borders = BorderEdges {
+        top_w: 2.0,
+        right_w: 4.0,
+        bottom_w: 2.0,
+        left_w: 4.0,
+        top_color: ColorRgba::BLACK,
+        right_color: ColorRgba::BLACK,
+        bottom_color: ColorRgba::BLACK,
+        left_color: ColorRgba::BLACK,
+    };
+    parent.radii = CornerRadii {
+        tl: (12.0, 12.0),
+        tr: (12.0, 12.0),
+        br: (12.0, 12.0),
+        bl: (12.0, 12.0),
+    };
+    parent.effects = NodeVisualEffects {
+        opacity: 0.5,
+        clips_overflow: true,
+        transform: Some(TransformIr {
+            matrix: Affine2D::translate(10.0, 5.0),
+            origin_x: 0.0,
+            origin_y: 0.0,
+        }),
+        gradients: vec![BackgroundGradientIr::Linear {
+            x1: 0.0,
+            y1: 0.0,
+            x2: 500.0,
+            y2: 0.0,
+            stops: vec![
+                GradientStopIr {
+                    offset: 0.0,
+                    color: ColorRgba {
+                        r: 255,
+                        g: 0,
+                        b: 0,
+                        a: 1.0,
+                    },
+                },
+                GradientStopIr {
+                    offset: 1.0,
+                    color: ColorRgba {
+                        r: 0,
+                        g: 0,
+                        b: 255,
+                        a: 1.0,
+                    },
+                },
+            ],
+            repeating: false,
+        }],
+        box_shadows: vec![BoxShadowIr {
+            offset_x: 0.0,
+            offset_y: 4.0,
+            blur_radius: 8.0,
+            spread_radius: 0.0,
+            color: ColorRgba {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0.25,
+            },
+            inset: false,
+        }],
+    };
+
+    let mut child = block_node(1, 0.0, 60.0, Vec::new(), None);
+    child.bg_color = ColorRgba::BLACK;
+
+    let doc = LayoutDocument {
+        root: Some(IrNodeId(0)),
+        nodes: vec![parent, child],
+        inline_layouts: Vec::new(),
+        svg_sources: Vec::new(),
+        page_rules: simple_page_rules(500.0, 200.0),
+        metadata: DocumentMetadataIr::default(),
+        margin_font_fallback: None,
+    };
+
+    let plan = paginate(doc, &PaginationOptions::default()).unwrap();
+    let kinds: Vec<&'static str> = plan
+        .fragments
+        .iter()
+        .map(|f| match &f.kind {
+            FragmentKind::PushOpacity { .. } => "PushOpacity",
+            FragmentKind::PushTransform { .. } => "PushTransform",
+            FragmentKind::PushClip { .. } => "PushClip",
+            FragmentKind::PopLayer => "PopLayer",
+            FragmentKind::BoxSlice {
+                gradients,
+                box_shadows,
+                ..
+            } if f.node_id == IrNodeId(0) => {
+                assert_eq!(gradients.len(), 1);
+                assert_eq!(box_shadows.len(), 1);
+                "ParentBoxSlice"
+            }
+            FragmentKind::BoxSlice { .. } => "ChildBoxSlice",
+            _ => "Other",
+        })
+        .collect();
+
+    assert_eq!(
+        kinds,
+        vec![
+            "PushOpacity",
+            "PushTransform",
+            "ParentBoxSlice",
+            "PushClip",
+            "ChildBoxSlice",
+            "PopLayer",
+            "PopLayer",
+            "PopLayer",
+        ]
+    );
+}
+
+#[test]
+fn balances_opacity_and_clip_layers_per_page_across_page_breaks() {
+    let mut parent = block_node(0, 0.0, 180.0, vec![IrNodeId(1), IrNodeId(2)], None);
+    parent.bg_color = ColorRgba::BLACK;
+    parent.radii = CornerRadii {
+        tl: (10.0, 10.0),
+        tr: (10.0, 10.0),
+        br: (10.0, 10.0),
+        bl: (10.0, 10.0),
+    };
+    parent.effects.opacity = 0.8;
+    parent.effects.clips_overflow = true;
+
+    let mut c1 = block_node(1, 0.0, 90.0, Vec::new(), None);
+    c1.bg_color = ColorRgba::BLACK;
+    let mut c2 = block_node(2, 90.0, 90.0, Vec::new(), None);
+    c2.bg_color = ColorRgba::BLACK;
+
+    let doc = LayoutDocument {
+        root: Some(IrNodeId(0)),
+        nodes: vec![parent, c1, c2],
+        inline_layouts: Vec::new(),
+        svg_sources: Vec::new(),
+        page_rules: simple_page_rules(500.0, 100.0),
+        metadata: DocumentMetadataIr::default(),
+        margin_font_fallback: None,
+    };
+
+    let plan = paginate(doc, &PaginationOptions::default()).unwrap();
+    assert_eq!(plan.pages.len(), 2);
+
+    for page_idx in 0..plan.pages.len() {
+        let mut depth: isize = 0;
+        let mut pushes = 0usize;
+        for frag in plan.fragments.iter().filter(|f| f.page_index == page_idx) {
+            match frag.kind {
+                FragmentKind::PushOpacity { .. }
+                | FragmentKind::PushTransform { .. }
+                | FragmentKind::PushClip { .. } => {
+                    depth += 1;
+                    pushes += 1;
+                }
+                FragmentKind::PopLayer => {
+                    depth -= 1;
+                    assert!(depth >= 0, "pop underflow on page {page_idx}");
+                }
+                _ => {}
+            }
+        }
+        assert!(
+            pushes >= 2,
+            "expected PushOpacity and PushClip on page {page_idx}, got {pushes}"
+        );
+        assert_eq!(depth, 0, "unbalanced layers on page {page_idx}");
+    }
 }

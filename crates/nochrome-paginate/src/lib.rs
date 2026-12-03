@@ -7,8 +7,9 @@ use std::cmp::Ordering;
 
 use nochrome_ir::{
     BorderEdges, BreakMode, CollapsedTableGrid, ColorRgba, CornerRadii, FragmentKind, IrNodeId,
-    LayoutDocument, LayoutNode, LayoutNodeKind, PageFragment, PageSpec, PaginatedDocument,
-    PaginationDiagnostics, RectPx, TableCellContent, TableLayoutIr, TableRowGroupKind,
+    LayoutDocument, LayoutNode, LayoutNodeKind, NodeVisualEffects, PageFragment, PageSpec,
+    PaginatedDocument, PaginationDiagnostics, RectPx, TableCellContent, TableLayoutIr,
+    TableRowGroupKind,
 };
 use thiserror::Error;
 
@@ -112,6 +113,7 @@ pub fn paginate(
         pages,
         fragments,
         margin_boxes: page_rules.margin_boxes,
+        first_page_margin_boxes: page_rules.first_page_margin_boxes,
         inline_layouts,
         svg_sources,
         metadata,
@@ -222,20 +224,27 @@ impl<'a> Paginator<'a> {
                     };
                 }
                 self.ensure_page(cursor.page)?;
-                if node.bg_color.is_visible() || node.borders.any_visible() {
+                let frag_start = self.fragments.len();
+                let rect = RectPx {
+                    x: abs_x,
+                    y: cursor.y,
+                    w: box_w,
+                    h: box_h,
+                };
+                if node.bg_color.is_visible()
+                    || node.borders.any_visible()
+                    || node.effects.has_box_paint()
+                {
                     self.fragments.push(PageFragment {
                         page_index: cursor.page,
-                        rect: RectPx {
-                            x: abs_x,
-                            y: cursor.y,
-                            w: box_w,
-                            h: box_h,
-                        },
+                        rect,
                         node_id: node.id,
                         kind: FragmentKind::BoxSlice {
                             bg_color: node.bg_color,
                             borders: node.borders,
                             radii: node.radii,
+                            gradients: node.effects.gradients.clone(),
+                            box_shadows: node.effects.box_shadows.clone(),
                             draw_top: true,
                             draw_bottom: true,
                         },
@@ -243,24 +252,70 @@ impl<'a> Paginator<'a> {
                 }
                 self.fragments.push(PageFragment {
                     page_index: cursor.page,
-                    rect: RectPx {
-                        x: abs_x,
-                        y: cursor.y,
-                        w: box_w,
-                        h: box_h,
-                    },
+                    rect,
                     node_id: node.id,
                     kind: FragmentKind::Svg { svg_id: *svg_id },
                 });
-                Ok(Cursor {
+                let end_cursor = Cursor {
                     page: cursor.page,
                     y: cursor.y + box_h,
-                })
+                };
+                self.wrap_node_page_layers(
+                    node.id,
+                    abs_x,
+                    box_w,
+                    node.borders,
+                    node.radii,
+                    &node.effects,
+                    cursor,
+                    end_cursor,
+                    frag_start,
+                );
+                Ok(end_cursor)
             }
-            LayoutNodeKind::Table(table) => self.paginate_table(node, abs_x, cursor, table),
+            LayoutNodeKind::Table(table) => {
+                let frag_start = self.fragments.len();
+                let (actual_start, end_cursor) = self.paginate_table(node, abs_x, cursor, table)?;
+                let eff_borders = if table.collapsed {
+                    BorderEdges::ZERO
+                } else {
+                    node.borders
+                };
+                self.wrap_node_page_layers(
+                    node.id,
+                    abs_x,
+                    box_w,
+                    eff_borders,
+                    node.radii,
+                    &node.effects,
+                    actual_start,
+                    end_cursor,
+                    frag_start,
+                );
+                Ok(end_cursor)
+            }
             LayoutNodeKind::InlineRoot { inline_id } => {
                 cursor = self.maybe_push_avoid(node, cursor);
-                self.paginate_inline_root(node, abs_x, cursor, *inline_id, in_collapsed_table)
+                let frag_start = self.fragments.len();
+                let end_cursor =
+                    self.paginate_inline_root(node, abs_x, cursor, *inline_id, in_collapsed_table)?;
+                let eff_borders = if in_collapsed_table {
+                    BorderEdges::ZERO
+                } else {
+                    node.borders
+                };
+                self.wrap_node_page_layers(
+                    node.id,
+                    abs_x,
+                    box_w,
+                    eff_borders,
+                    node.radii,
+                    &node.effects,
+                    cursor,
+                    end_cursor,
+                    frag_start,
+                );
+                Ok(end_cursor)
             }
             LayoutNodeKind::Block {
                 children,
@@ -289,6 +344,22 @@ impl<'a> Paginator<'a> {
                     end_cursor,
                     box_frag_insert_idx,
                 )?;
+                let eff_borders = if in_collapsed_table {
+                    BorderEdges::ZERO
+                } else {
+                    node.borders
+                };
+                self.wrap_node_page_layers(
+                    node.id,
+                    abs_x,
+                    box_w,
+                    eff_borders,
+                    node.radii,
+                    &node.effects,
+                    start_cursor,
+                    end_cursor,
+                    box_frag_insert_idx,
+                );
                 Ok(end_cursor)
             }
             LayoutNodeKind::FlexOrGrid {
@@ -312,6 +383,22 @@ impl<'a> Paginator<'a> {
                     end_cursor,
                     box_frag_insert_idx,
                 )?;
+                let eff_borders = if in_collapsed_table {
+                    BorderEdges::ZERO
+                } else {
+                    node.borders
+                };
+                self.wrap_node_page_layers(
+                    node.id,
+                    abs_x,
+                    box_w,
+                    eff_borders,
+                    node.radii,
+                    &node.effects,
+                    start_cursor,
+                    end_cursor,
+                    box_frag_insert_idx,
+                );
                 Ok(end_cursor)
             }
         }
@@ -353,7 +440,11 @@ impl<'a> Paginator<'a> {
         } else {
             node.borders
         };
-        if !paints_own_box || (!node.bg_color.is_visible() && !borders.any_visible()) {
+        if !paints_own_box
+            || (!node.bg_color.is_visible()
+                && !borders.any_visible()
+                && !node.effects.has_box_paint())
+        {
             return Ok(());
         }
 
@@ -397,6 +488,8 @@ impl<'a> Paginator<'a> {
                     bg_color: node.bg_color,
                     borders,
                     radii: slice_radii,
+                    gradients: node.effects.gradients.clone(),
+                    box_shadows: node.effects.box_shadows.clone(),
                     draw_top: p == start_cursor.page,
                     draw_bottom: p == end_cursor.page,
                 },
@@ -404,6 +497,183 @@ impl<'a> Paginator<'a> {
         }
         self.fragments.splice(insert_idx..insert_idx, slices);
         Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn wrap_node_page_layers(
+        &mut self,
+        node_id: IrNodeId,
+        abs_x: f32,
+        box_w: f32,
+        borders: BorderEdges,
+        radii: CornerRadii,
+        effects: &NodeVisualEffects,
+        start_cursor: Cursor,
+        end_cursor: Cursor,
+        frag_start: usize,
+    ) {
+        let has_opacity = effects.opacity < 1.0 - 1e-4;
+        let has_transform = effects.transform.is_some();
+        let has_clip = effects.clips_overflow;
+        if !has_opacity && !has_transform && !has_clip {
+            return;
+        }
+        if frag_start >= self.fragments.len() {
+            return;
+        }
+
+        for page in start_cursor.page..=end_cursor.page {
+            let ph = self.page_height(page);
+            let y0 = if page == start_cursor.page {
+                start_cursor.y
+            } else {
+                0.0
+            };
+            let y1 = if page == end_cursor.page {
+                end_cursor.y
+            } else {
+                ph
+            };
+            let slice_rect = RectPx {
+                x: abs_x,
+                y: y0,
+                w: box_w,
+                h: (y1 - y0).max(0.0),
+            };
+            let mut slice_radii = radii;
+            if page != start_cursor.page {
+                slice_radii.tl = (0.0, 0.0);
+                slice_radii.tr = (0.0, 0.0);
+            }
+            if page != end_cursor.page {
+                slice_radii.bl = (0.0, 0.0);
+                slice_radii.br = (0.0, 0.0);
+            }
+
+            if has_clip {
+                let first_interior_idx = self.fragments[frag_start..]
+                    .iter()
+                    .position(|f| {
+                        f.page_index == page
+                            && !(f.node_id == node_id
+                                && matches!(f.kind, FragmentKind::BoxSlice { .. }))
+                    })
+                    .map(|rel| frag_start + rel);
+                let last_page_idx = self.fragments[frag_start..]
+                    .iter()
+                    .rposition(|f| f.page_index == page)
+                    .map(|rel| frag_start + rel);
+                if let (Some(first_i), Some(last_i)) = (first_interior_idx, last_page_idx)
+                    && first_i <= last_i
+                {
+                    let bt = if page == start_cursor.page {
+                        borders.top_w
+                    } else {
+                        0.0
+                    };
+                    let bb = if page == end_cursor.page {
+                        borders.bottom_w
+                    } else {
+                        0.0
+                    };
+                    let clip_rect = RectPx {
+                        x: slice_rect.x + borders.left_w,
+                        y: slice_rect.y + bt,
+                        w: (slice_rect.w - borders.left_w - borders.right_w).max(0.0),
+                        h: (slice_rect.h - bt - bb).max(0.0),
+                    };
+                    let inner_radii =
+                        inset_corner_radii(slice_radii, borders.left_w, bt, borders.right_w, bb);
+                    self.fragments.insert(
+                        last_i + 1,
+                        PageFragment {
+                            page_index: page,
+                            rect: clip_rect,
+                            node_id,
+                            kind: FragmentKind::PopLayer,
+                        },
+                    );
+                    self.fragments.insert(
+                        first_i,
+                        PageFragment {
+                            page_index: page,
+                            rect: clip_rect,
+                            node_id,
+                            kind: FragmentKind::PushClip { radii: inner_radii },
+                        },
+                    );
+                }
+            }
+
+            if let Some(tr) = effects.transform {
+                let first_page_idx = self.fragments[frag_start..]
+                    .iter()
+                    .position(|f| f.page_index == page)
+                    .map(|rel| frag_start + rel);
+                let last_page_idx = self.fragments[frag_start..]
+                    .iter()
+                    .rposition(|f| f.page_index == page)
+                    .map(|rel| frag_start + rel);
+                if let (Some(first_i), Some(last_i)) = (first_page_idx, last_page_idx) {
+                    let page_matrix = tr
+                        .matrix
+                        .around_origin(slice_rect.x + tr.origin_x, slice_rect.y + tr.origin_y);
+                    self.fragments.insert(
+                        last_i + 1,
+                        PageFragment {
+                            page_index: page,
+                            rect: slice_rect,
+                            node_id,
+                            kind: FragmentKind::PopLayer,
+                        },
+                    );
+                    self.fragments.insert(
+                        first_i,
+                        PageFragment {
+                            page_index: page,
+                            rect: slice_rect,
+                            node_id,
+                            kind: FragmentKind::PushTransform {
+                                matrix: page_matrix,
+                            },
+                        },
+                    );
+                }
+            }
+
+            if has_opacity {
+                let first_page_idx = self.fragments[frag_start..]
+                    .iter()
+                    .position(|f| f.page_index == page)
+                    .map(|rel| frag_start + rel);
+                let last_page_idx = self.fragments[frag_start..]
+                    .iter()
+                    .rposition(|f| f.page_index == page)
+                    .map(|rel| frag_start + rel);
+                if let (Some(first_i), Some(last_i)) = (first_page_idx, last_page_idx) {
+                    self.fragments.insert(
+                        last_i + 1,
+                        PageFragment {
+                            page_index: page,
+                            rect: slice_rect,
+                            node_id,
+                            kind: FragmentKind::PopLayer,
+                        },
+                    );
+                    self.fragments.insert(
+                        first_i,
+                        PageFragment {
+                            page_index: page,
+                            rect: slice_rect,
+                            node_id,
+                            kind: FragmentKind::PushOpacity {
+                                opacity: effects.opacity,
+                            },
+                        },
+                    );
+                }
+            }
+        }
     }
 
     fn emit_empty_box_end(&mut self, start: Cursor, box_h: f32) -> Result<Cursor, PaginationError> {
@@ -581,7 +851,7 @@ impl<'a> Paginator<'a> {
 
         if lines.is_empty() {
             let end = self.emit_empty_box_end(cursor, box_h)?;
-            if node.bg_color.is_visible() || borders.any_visible() {
+            if node.bg_color.is_visible() || borders.any_visible() || node.effects.has_box_paint() {
                 self.ensure_page(cursor.page)?;
                 self.fragments.push(PageFragment {
                     page_index: cursor.page,
@@ -596,6 +866,8 @@ impl<'a> Paginator<'a> {
                         bg_color: node.bg_color,
                         borders,
                         radii: node.radii,
+                        gradients: node.effects.gradients.clone(),
+                        box_shadows: node.effects.box_shadows.clone(),
                         draw_top: true,
                         draw_bottom: true,
                     },
@@ -607,7 +879,7 @@ impl<'a> Paginator<'a> {
         let ph = self.page_height(cursor.page);
         if cursor.y + box_h <= ph + 0.5 {
             self.ensure_page(cursor.page)?;
-            if node.bg_color.is_visible() || borders.any_visible() {
+            if node.bg_color.is_visible() || borders.any_visible() || node.effects.has_box_paint() {
                 self.fragments.push(PageFragment {
                     page_index: cursor.page,
                     rect: RectPx {
@@ -621,6 +893,8 @@ impl<'a> Paginator<'a> {
                         bg_color: node.bg_color,
                         borders,
                         radii: node.radii,
+                        gradients: node.effects.gradients.clone(),
+                        box_shadows: node.effects.box_shadows.clone(),
                         draw_top: true,
                         draw_bottom: true,
                     },
@@ -707,7 +981,7 @@ impl<'a> Paginator<'a> {
             }
 
             self.ensure_page(cursor.page)?;
-            if node.bg_color.is_visible() || borders.any_visible() {
+            if node.bg_color.is_visible() || borders.any_visible() || node.effects.has_box_paint() {
                 self.fragments.push(PageFragment {
                     page_index: cursor.page,
                     rect: RectPx {
@@ -721,6 +995,8 @@ impl<'a> Paginator<'a> {
                         bg_color: node.bg_color,
                         borders,
                         radii: slice_radii,
+                        gradients: node.effects.gradients.clone(),
+                        box_shadows: node.effects.box_shadows.clone(),
                         draw_top: first_slice,
                         draw_bottom: is_last_slice,
                     },
@@ -774,11 +1050,11 @@ impl<'a> Paginator<'a> {
         table_abs_x: f32,
         mut cursor: Cursor,
         data: &TableLayoutIr,
-    ) -> Result<Cursor, PaginationError> {
+    ) -> Result<(Cursor, Cursor), PaginationError> {
         let row_tracks = &data.row_tracks;
         let col_tracks = &data.col_tracks;
         if row_tracks.is_empty() || col_tracks.is_empty() {
-            return Ok(cursor);
+            return Ok((cursor, cursor));
         }
 
         let collapsed = data.collapsed;
@@ -835,6 +1111,7 @@ impl<'a> Paginator<'a> {
                 .push((table_node.id, from_page, cursor.page));
         }
 
+        let actual_start_cursor = cursor;
         let mut slice_start_y = cursor.y;
         let mut slice_start_frag_idx = self.fragments.len();
         let mut slice_y_lines: Vec<f32> = Vec::new();
@@ -853,6 +1130,7 @@ impl<'a> Paginator<'a> {
             table_bg: table_node.bg_color,
             table_borders: table_node.borders,
             table_radii: table_node.radii,
+            table_effects: table_node.effects.clone(),
             left_edge,
             right_edge,
             collapsed,
@@ -955,7 +1233,7 @@ impl<'a> Paginator<'a> {
             true,
         )?;
 
-        Ok(cursor)
+        Ok((actual_start_cursor, cursor))
     }
 
     fn emit_table_row(
@@ -1006,13 +1284,17 @@ impl<'a> Paginator<'a> {
             let cell = &data.cells[cell_idx];
             let cell_abs_x = geom.table_abs_x + cell.x;
             let cell_y = cur.y + (cell.y - track.0);
+            let cell_frag_start = self.fragments.len();
             let fill_bg = if cell.bg_color.is_visible() {
                 cell.bg_color
             } else {
                 r_bg
             };
 
-            if fill_bg.is_visible() || (!collapsed && cell.borders.any_visible()) {
+            if fill_bg.is_visible()
+                || (!collapsed && cell.borders.any_visible())
+                || cell.effects.has_box_paint()
+            {
                 let rect = if collapsed {
                     RectPx {
                         x: cell_abs_x - before_x,
@@ -1036,6 +1318,8 @@ impl<'a> Paginator<'a> {
                         bg_color: fill_bg,
                         borders: cell.borders,
                         radii: cell.radii,
+                        gradients: cell.effects.gradients.clone(),
+                        box_shadows: cell.effects.box_shadows.clone(),
                         draw_top: true,
                         draw_bottom: true,
                     },
@@ -1084,6 +1368,29 @@ impl<'a> Paginator<'a> {
                     }
                 }
             }
+
+            let eff_cell_borders = if collapsed {
+                BorderEdges::ZERO
+            } else {
+                cell.borders
+            };
+            self.wrap_node_page_layers(
+                cell.node_id,
+                cell_abs_x,
+                cell.width,
+                eff_cell_borders,
+                cell.radii,
+                &cell.effects,
+                Cursor {
+                    page: cur.page,
+                    y: cell_y,
+                },
+                Cursor {
+                    page: cur.page,
+                    y: cell_y + cell.height,
+                },
+                cell_frag_start,
+            );
         }
 
         Ok(Cursor {
@@ -1116,7 +1423,10 @@ impl<'a> Paginator<'a> {
             w: geom.table_width,
             h,
         };
-        if geom.table_bg.is_visible() || (!geom.collapsed && geom.table_borders.any_visible()) {
+        if geom.table_bg.is_visible()
+            || (!geom.collapsed && geom.table_borders.any_visible())
+            || geom.table_effects.has_box_paint()
+        {
             self.fragments.insert(
                 frag_insert_idx,
                 PageFragment {
@@ -1127,6 +1437,8 @@ impl<'a> Paginator<'a> {
                         bg_color: geom.table_bg,
                         borders: geom.table_borders,
                         radii: geom.table_radii,
+                        gradients: geom.table_effects.gradients.clone(),
+                        box_shadows: geom.table_effects.box_shadows.clone(),
                         draw_top: is_first,
                         draw_bottom: is_last,
                     },
@@ -1168,6 +1480,7 @@ struct TableEmitGeometry {
     table_bg: ColorRgba,
     table_borders: BorderEdges,
     table_radii: CornerRadii,
+    table_effects: NodeVisualEffects,
     left_edge: f32,
     right_edge: f32,
     collapsed: bool,
@@ -1178,4 +1491,13 @@ struct TableEmitGeometry {
     outer_hidden_bottom: bool,
     outer_hidden_left: bool,
     outer_hidden_right: bool,
+}
+
+fn inset_corner_radii(r: CornerRadii, l: f32, t: f32, ri: f32, b: f32) -> CornerRadii {
+    CornerRadii {
+        tl: ((r.tl.0 - l).max(0.0), (r.tl.1 - t).max(0.0)),
+        tr: ((r.tr.0 - ri).max(0.0), (r.tr.1 - t).max(0.0)),
+        br: ((r.br.0 - ri).max(0.0), (r.br.1 - b).max(0.0)),
+        bl: ((r.bl.0 - l).max(0.0), (r.bl.1 - b).max(0.0)),
+    }
 }

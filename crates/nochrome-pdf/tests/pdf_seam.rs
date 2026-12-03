@@ -210,6 +210,7 @@ fn missing_glyph_gid_zero_triggers_structured_warning_while_emitting_pdf() {
             },
         }],
         margin_boxes: Vec::new(),
+        first_page_margin_boxes: Vec::new(),
         inline_layouts: vec![InlineLayoutIr {
             lines: vec![InlineLineIr {
                 block_min_coord: 0.0,

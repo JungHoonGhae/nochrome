@@ -98,3 +98,192 @@ impl CornerRadii {
             && self.bl == (0.0, 0.0)
     }
 }
+
+/// 2D affine matrix in CSS `matrix(a, b, c, d, e, f)` column-vector convention:
+/// `x' = a * x + c * y + e`, `y' = b * x + d * y + f`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Affine2D {
+    pub a: f32,
+    pub b: f32,
+    pub c: f32,
+    pub d: f32,
+    pub e: f32,
+    pub f: f32,
+}
+
+impl Default for Affine2D {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}
+
+impl Affine2D {
+    pub const IDENTITY: Self = Self {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        e: 0.0,
+        f: 0.0,
+    };
+
+    #[inline]
+    pub fn is_identity(&self) -> bool {
+        (self.a - 1.0).abs() < 1e-6
+            && self.b.abs() < 1e-6
+            && self.c.abs() < 1e-6
+            && (self.d - 1.0).abs() < 1e-6
+            && self.e.abs() < 1e-6
+            && self.f.abs() < 1e-6
+    }
+
+    #[inline]
+    pub fn translate(tx: f32, ty: f32) -> Self {
+        Self {
+            e: tx,
+            f: ty,
+            ..Self::IDENTITY
+        }
+    }
+
+    #[inline]
+    pub fn scale(sx: f32, sy: f32) -> Self {
+        Self {
+            a: sx,
+            d: sy,
+            ..Self::IDENTITY
+        }
+    }
+
+    #[inline]
+    pub fn rotate_rad(rad: f32) -> Self {
+        let (sin, cos) = rad.sin_cos();
+        Self {
+            a: cos,
+            b: sin,
+            c: -sin,
+            d: cos,
+            e: 0.0,
+            f: 0.0,
+        }
+    }
+
+    #[inline]
+    pub fn skew_rad(ax: f32, ay: f32) -> Self {
+        Self {
+            a: 1.0,
+            b: ay.tan(),
+            c: ax.tan(),
+            d: 1.0,
+            e: 0.0,
+            f: 0.0,
+        }
+    }
+
+    /// Matrix product `self * rhs` (applies `rhs` first, then `self`).
+    #[inline]
+    pub fn concat(self, rhs: Self) -> Self {
+        Self {
+            a: self.a * rhs.a + self.c * rhs.b,
+            b: self.b * rhs.a + self.d * rhs.b,
+            c: self.a * rhs.c + self.c * rhs.d,
+            d: self.b * rhs.c + self.d * rhs.d,
+            e: self.a * rhs.e + self.c * rhs.f + self.e,
+            f: self.b * rhs.e + self.d * rhs.f + self.f,
+        }
+    }
+
+    /// Conjugates `self` around an explicit origin `(ox, oy)`: `T(ox, oy) * self * T(-ox, -oy)`.
+    #[inline]
+    pub fn around_origin(self, ox: f32, oy: f32) -> Self {
+        Self::translate(ox, oy)
+            .concat(self)
+            .concat(Self::translate(-ox, -oy))
+    }
+}
+
+impl std::ops::Mul for Affine2D {
+    type Output = Self;
+
+    #[inline]
+    fn mul(self, rhs: Self) -> Self::Output {
+        self.concat(rhs)
+    }
+}
+
+/// Gradient color stop normalized into `[0.0, 1.0]`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GradientStopIr {
+    pub offset: f32,
+    pub color: ColorRgba,
+}
+
+/// Resolved CSS gradient paint relative to a box's top-left corner `(0, 0)`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BackgroundGradientIr {
+    Linear {
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        stops: Vec<GradientStopIr>,
+        repeating: bool,
+    },
+    Radial {
+        cx: f32,
+        cy: f32,
+        rx: f32,
+        ry: f32,
+        stops: Vec<GradientStopIr>,
+        repeating: bool,
+    },
+}
+
+/// Resolved CSS `box-shadow` layer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BoxShadowIr {
+    pub offset_x: f32,
+    pub offset_y: f32,
+    pub blur_radius: f32,
+    pub spread_radius: f32,
+    pub color: ColorRgba,
+    pub inset: bool,
+}
+
+/// Resolved 2D CSS transform matrix with local `transform-origin` relative to box top-left.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransformIr {
+    pub matrix: Affine2D,
+    pub origin_x: f32,
+    pub origin_y: f32,
+}
+
+/// Per-node vector effects (opacity, overflow clipping, gradients, shadows, 2D transforms).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeVisualEffects {
+    pub opacity: f32,
+    pub clips_overflow: bool,
+    pub transform: Option<TransformIr>,
+    pub gradients: Vec<BackgroundGradientIr>,
+    pub box_shadows: Vec<BoxShadowIr>,
+}
+
+impl Default for NodeVisualEffects {
+    fn default() -> Self {
+        Self {
+            opacity: 1.0,
+            clips_overflow: false,
+            transform: None,
+            gradients: Vec::new(),
+            box_shadows: Vec::new(),
+        }
+    }
+}
+
+impl NodeVisualEffects {
+    /// Returns `true` when the node draws any background gradients or box shadows.
+    #[inline]
+    pub fn has_box_paint(&self) -> bool {
+        !self.gradients.is_empty() || !self.box_shadows.is_empty()
+    }
+}

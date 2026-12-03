@@ -1,5 +1,5 @@
 use nochrome_ir::ColorRgba;
-use style::color::AbsoluteColor;
+use style::color::{AbsoluteColor, ColorSpace};
 
 /// Converts a Stylo [`AbsoluteColor`] (which may still be stored in OKLCH, Lab,
 /// Display-P3, HSL, etc.) into legacy sRGB via `AbsoluteColor::into_srgb_legacy()`.
@@ -18,8 +18,8 @@ pub(crate) fn absolute_to_srgb(color: AbsoluteColor) -> ColorRgba {
     }
 }
 
-/// Parses simple CSS color tokens (`#hex`, `rgb(...)`, `rgba(...)`, basic named colors)
-/// used inside `@page` margin box `color` declarations.
+/// Parses CSS color literals (`#hex`, `rgb/rgba`, `hsl/hsla`, `oklch`, `oklab`, named colors)
+/// used inside `@page` margin box declarations.
 pub(crate) fn parse_css_color_simple(raw: &str) -> Option<ColorRgba> {
     let s = raw.trim().to_ascii_lowercase();
     let s = s.strip_suffix("!important").unwrap_or(&s).trim();
@@ -34,42 +34,142 @@ pub(crate) fn parse_css_color_simple(raw: &str) -> Option<ColorRgba> {
     {
         return parse_rgb_fn(inner);
     }
+    if let Some(inner) = s
+        .strip_prefix("hsl(")
+        .or_else(|| s.strip_prefix("hsla("))
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        return parse_hsl_fn(inner);
+    }
+    if let Some(inner) = s
+        .strip_prefix("oklch(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        return parse_oklch_fn(inner);
+    }
+    if let Some(inner) = s
+        .strip_prefix("oklab(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        return parse_oklab_fn(inner);
+    }
 
     match s {
         "black" => Some(ColorRgba::BLACK),
-        "white" => Some(ColorRgba {
-            r: 255,
-            g: 255,
-            b: 255,
-            a: 1.0,
-        }),
+        "white" => Some(rgb(255, 255, 255)),
         "transparent" => Some(ColorRgba::TRANSPARENT),
-        "gray" | "grey" => Some(ColorRgba {
-            r: 128,
-            g: 128,
-            b: 128,
-            a: 1.0,
-        }),
-        "red" => Some(ColorRgba {
-            r: 255,
-            g: 0,
-            b: 0,
-            a: 1.0,
-        }),
-        "green" => Some(ColorRgba {
-            r: 0,
-            g: 128,
-            b: 0,
-            a: 1.0,
-        }),
-        "blue" => Some(ColorRgba {
-            r: 0,
-            g: 0,
-            b: 255,
-            a: 1.0,
-        }),
+        "gray" | "grey" => Some(rgb(128, 128, 128)),
+        "darkgray" | "darkgrey" => Some(rgb(169, 169, 169)),
+        "lightgray" | "lightgrey" => Some(rgb(211, 211, 211)),
+        "silver" => Some(rgb(192, 192, 192)),
+        "dimgray" | "dimgrey" => Some(rgb(105, 105, 105)),
+        "slategray" | "slategrey" => Some(rgb(112, 128, 144)),
+        "red" => Some(rgb(255, 0, 0)),
+        "green" => Some(rgb(0, 128, 0)),
+        "lime" => Some(rgb(0, 255, 0)),
+        "blue" => Some(rgb(0, 0, 255)),
+        "navy" => Some(rgb(0, 0, 128)),
+        "teal" => Some(rgb(0, 128, 128)),
+        "cyan" | "aqua" => Some(rgb(0, 255, 255)),
+        "yellow" => Some(rgb(255, 255, 0)),
+        "orange" => Some(rgb(255, 165, 0)),
+        "purple" => Some(rgb(128, 0, 128)),
+        "magenta" | "fuchsia" => Some(rgb(255, 0, 255)),
         _ => None,
     }
+}
+
+#[inline]
+const fn rgb(r: u8, g: u8, b: u8) -> ColorRgba {
+    ColorRgba { r, g, b, a: 1.0 }
+}
+
+fn parse_alpha(alpha_str: &str) -> Option<f32> {
+    let a = if let Some(pct) = alpha_str.strip_suffix('%') {
+        pct.parse::<f32>().ok()? / 100.0
+    } else {
+        alpha_str.parse::<f32>().ok()?
+    };
+    Some(a.clamp(0.0, 1.0))
+}
+
+fn parse_angle_deg(raw: &str) -> Option<f32> {
+    if let Some(v) = raw.strip_suffix("deg") {
+        v.parse::<f32>().ok()
+    } else if let Some(v) = raw.strip_suffix("turn") {
+        v.parse::<f32>().ok().map(|t| t * 360.0)
+    } else if let Some(v) = raw.strip_suffix("rad") {
+        v.parse::<f32>().ok().map(f32::to_degrees)
+    } else if let Some(v) = raw.strip_suffix("grad") {
+        v.parse::<f32>().ok().map(|g| g * 0.9)
+    } else {
+        raw.parse::<f32>().ok()
+    }
+}
+
+fn parse_unit_or_pct(raw: &str, pct_scale: f32) -> Option<f32> {
+    if let Some(pct) = raw.strip_suffix('%') {
+        pct.parse::<f32>().ok().map(|p| (p / 100.0) * pct_scale)
+    } else {
+        raw.parse::<f32>().ok()
+    }
+}
+
+fn parse_hsl_fn(inner: &str) -> Option<ColorRgba> {
+    let normalized = inner.replace(['/', ','], " ");
+    let parts: Vec<&str> = normalized.split_whitespace().collect();
+    if parts.len() < 3 || parts.len() > 4 {
+        return None;
+    }
+    let h = parse_angle_deg(parts[0])?;
+    let s = parse_unit_or_pct(parts[1], 100.0)?;
+    let l = parse_unit_or_pct(parts[2], 100.0)?;
+    let a = parts.get(3).and_then(|v| parse_alpha(v)).unwrap_or(1.0);
+    Some(absolute_to_srgb(AbsoluteColor::new(
+        ColorSpace::Hsl,
+        h,
+        s,
+        l,
+        a,
+    )))
+}
+
+fn parse_oklch_fn(inner: &str) -> Option<ColorRgba> {
+    let normalized = inner.replace('/', " ");
+    let parts: Vec<&str> = normalized.split_whitespace().collect();
+    if parts.len() < 3 || parts.len() > 4 {
+        return None;
+    }
+    let l = parse_unit_or_pct(parts[0], 1.0)?;
+    let c = parse_unit_or_pct(parts[1], 0.4)?;
+    let h = parse_angle_deg(parts[2])?;
+    let a = parts.get(3).and_then(|v| parse_alpha(v)).unwrap_or(1.0);
+    Some(absolute_to_srgb(AbsoluteColor::new(
+        ColorSpace::Oklch,
+        l,
+        c,
+        h,
+        a,
+    )))
+}
+
+fn parse_oklab_fn(inner: &str) -> Option<ColorRgba> {
+    let normalized = inner.replace('/', " ");
+    let parts: Vec<&str> = normalized.split_whitespace().collect();
+    if parts.len() < 3 || parts.len() > 4 {
+        return None;
+    }
+    let l = parse_unit_or_pct(parts[0], 1.0)?;
+    let a_comp = parse_unit_or_pct(parts[1], 0.4)?;
+    let b_comp = parse_unit_or_pct(parts[2], 0.4)?;
+    let alpha = parts.get(3).and_then(|v| parse_alpha(v)).unwrap_or(1.0);
+    Some(absolute_to_srgb(AbsoluteColor::new(
+        ColorSpace::Oklab,
+        l,
+        a_comp,
+        b_comp,
+        alpha,
+    )))
 }
 
 fn parse_hex_color(hex: &str) -> Option<ColorRgba> {
@@ -123,20 +223,16 @@ fn parse_rgb_fn(inner: &str) -> Option<ColorRgba> {
         return None;
     }
     let parse_channel = |s: &str| -> Option<u8> {
-        let v = s.parse::<f32>().ok()?;
+        let v = if let Some(pct) = s.strip_suffix('%') {
+            (pct.parse::<f32>().ok()? / 100.0) * 255.0
+        } else {
+            s.parse::<f32>().ok()?
+        };
         Some(v.clamp(0.0, 255.0).round() as u8)
     };
     let r = parse_channel(parts[0])?;
     let g = parse_channel(parts[1])?;
     let b = parse_channel(parts[2])?;
-    let a = if let Some(alpha_str) = parts.get(3) {
-        if let Some(pct) = alpha_str.strip_suffix('%') {
-            (pct.parse::<f32>().ok()? / 100.0).clamp(0.0, 1.0)
-        } else {
-            alpha_str.parse::<f32>().ok()?.clamp(0.0, 1.0)
-        }
-    } else {
-        1.0
-    };
+    let a = parts.get(3).and_then(|v| parse_alpha(v)).unwrap_or(1.0);
     Some(ColorRgba { r, g, b, a })
 }

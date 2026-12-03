@@ -2,7 +2,7 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::geometry::{BorderEdges, ColorRgba, CornerRadii};
+use crate::geometry::{BorderEdges, ColorRgba, CornerRadii, NodeVisualEffects};
 use crate::page::{NodeBreakHints, PageRuleSet};
 
 /// Stable index of a node inside [`LayoutDocument::nodes`].
@@ -45,6 +45,17 @@ pub struct FontBlobRef {
     pub synthesis_coords: Vec<([u8; 4], f32)>,
     pub skew_deg: Option<f32>,
     pub embolden: bool,
+}
+
+impl PartialEq for FontBlobRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.blob_id == other.blob_id
+            && self.face_index == other.face_index
+            && self.normalized_coords == other.normalized_coords
+            && self.synthesis_coords == other.synthesis_coords
+            && self.skew_deg == other.skew_deg
+            && self.embolden == other.embolden
+    }
 }
 
 /// Positioned glyph with em-normalized metrics and UTF-8 byte offsets into the run text.
@@ -127,6 +138,7 @@ pub struct TableCellIr {
     pub bg_color: ColorRgba,
     pub borders: BorderEdges,
     pub radii: CornerRadii,
+    pub effects: NodeVisualEffects,
     pub content: TableCellContent,
     pub content_offset_x: f32,
     pub content_offset_y: f32,
@@ -188,6 +200,7 @@ pub struct LayoutNode {
     pub bg_color: ColorRgba,
     pub borders: BorderEdges,
     pub radii: CornerRadii,
+    pub effects: NodeVisualEffects,
     pub break_hints: NodeBreakHints,
     pub kind: LayoutNodeKind,
 }

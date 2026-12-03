@@ -5,10 +5,14 @@ use blitz_dom::{BaseDocument, CopyStyleGetters, Node, NodeData, NodeId, local_na
 use nochrome_ir::{
     BorderEdges, ColorRgba, CornerRadii, DocumentMetadataIr, FontBlobRef, InlineLayoutIr,
     InlineLineIr, InlineRunIr, InlineSpanBgIr, IrNodeId, LayoutDocument, LayoutNode,
-    LayoutNodeKind, NodeBreakHints, PageRuleSet, ShapedGlyphIr, SharedFontBytes, TableCellContent,
-    TableCellIr, TableLayoutIr, TableRowGroupKind, TableRowIr,
+    LayoutNodeKind, NodeBreakHints, NodeVisualEffects, PageRuleSet, ShapedGlyphIr, SharedFontBytes,
+    TableCellContent, TableCellIr, TableLayoutIr, TableRowGroupKind, TableRowIr,
 };
 use parley::PositionedLayoutItem;
+use parley::fontique::{
+    Attributes as FontAttributes, FallbackKey, FontStyle, FontWeight, FontWidth, GenericFamily,
+    QueryFamily, QueryFont, QueryStatus, Script,
+};
 use style::computed_values::border_collapse::T as BorderCollapse;
 use style::computed_values::visibility::T as Visibility;
 use style::values::computed::BorderStyle;
@@ -17,11 +21,12 @@ use taffy::Display;
 
 use crate::color::absolute_to_srgb;
 use crate::fonts::FontRegistry;
+use crate::paint_extract::extract_visual_effects;
 use crate::svg_sizing::serialize_svg_xml;
 
 pub(crate) fn extract_layout_document(
     doc: &BaseDocument,
-    page_rules: PageRuleSet,
+    mut page_rules: PageRuleSet,
     break_hints: &HashMap<NodeId, NodeBreakHints>,
     fonts: &FontRegistry,
 ) -> LayoutDocument {
@@ -31,16 +36,19 @@ pub(crate) fn extract_layout_document(
         nodes: Vec::new(),
         inline_layouts: Vec::new(),
         svg_sources: Vec::new(),
-        margin_font_fallback: None,
+        margin_font_fallback: fonts.fallback_sans_blob(),
     };
 
     let metadata = extract_metadata(doc);
     let root_blitz_id = doc.root_element().id;
     let root = extractor.extract_node(root_blitz_id, false);
 
-    if extractor.margin_font_fallback.is_none() && !page_rules.margin_boxes.is_empty() {
-        extractor.margin_font_fallback = fonts.fallback_sans_blob();
-    }
+    resolve_margin_box_fonts(
+        &mut page_rules,
+        doc,
+        fonts,
+        extractor.margin_font_fallback.as_ref(),
+    );
 
     LayoutDocument {
         root,
@@ -50,6 +58,132 @@ pub(crate) fn extract_layout_document(
         page_rules,
         metadata,
         margin_font_fallback: extractor.margin_font_fallback,
+    }
+}
+
+fn query_font_to_blob_ref(qfont: &QueryFont) -> FontBlobRef {
+    let (bytes, blob_id) = qfont.blob.clone().into_raw_parts();
+    FontBlobRef {
+        blob_id,
+        bytes: SharedFontBytes(bytes),
+        face_index: qfont.index,
+        normalized_coords: Vec::new(),
+        synthesis_coords: qfont
+            .synthesis
+            .variation_settings()
+            .iter()
+            .map(|(t, v)| (t.into_bytes(), *v))
+            .collect(),
+        skew_deg: qfont.synthesis.skew(),
+        embolden: qfont.synthesis.embolden(),
+    }
+}
+
+fn collect_body_font_families(doc: &BaseDocument) -> Vec<String> {
+    let mut stack = vec![doc.root_element().id];
+    while let Some(nid) = stack.pop() {
+        let Some(node) = doc.get_node(nid) else {
+            continue;
+        };
+        if let Some(el) = node.element_data()
+            && el.name.local == local_name!("body")
+            && let Some(styles) = node.primary_styles()
+        {
+            use style::values::computed::font::SingleFontFamily;
+            return styles
+                .get_font()
+                .font_family
+                .families
+                .list
+                .iter()
+                .map(|f| match f {
+                    SingleFontFamily::FamilyName(name) => name.name.to_string(),
+                    SingleFontFamily::Generic(g) => format!("{g:?}").to_ascii_lowercase(),
+                })
+                .collect();
+        }
+        stack.extend(node.children.iter().copied());
+    }
+    Vec::new()
+}
+
+fn resolve_margin_box_fonts(
+    page_rules: &mut PageRuleSet,
+    doc: &BaseDocument,
+    fonts: &FontRegistry,
+    doc_fallback: Option<&FontBlobRef>,
+) {
+    if page_rules.margin_boxes.is_empty() && page_rules.first_page_margin_boxes.is_empty() {
+        return;
+    }
+    let body_families = collect_body_font_families(doc);
+    let mut font_ctx = fonts.clone_font_context();
+
+    for rule in page_rules
+        .margin_boxes
+        .iter_mut()
+        .chain(page_rules.first_page_margin_boxes.iter_mut())
+    {
+        if rule.suppress {
+            continue;
+        }
+        let mut chain: Vec<FontBlobRef> = Vec::new();
+        let mut seen: Vec<(u64, u32)> = Vec::new();
+        let mut push_unique = |fref: FontBlobRef| {
+            let key = (fref.blob_id, fref.face_index);
+            if !seen.contains(&key) {
+                seen.push(key);
+                chain.push(fref);
+            }
+        };
+
+        let weight = FontWeight::new(rule.font_weight as f32);
+        let style = if rule.italic {
+            FontStyle::Italic
+        } else {
+            FontStyle::Normal
+        };
+        let attrs = FontAttributes::new(FontWidth::NORMAL, style, weight);
+
+        let requested: &[String] = if !rule.font_families.is_empty() {
+            &rule.font_families
+        } else {
+            &body_families
+        };
+
+        let mut q_families: Vec<QueryFamily<'_>> = requested
+            .iter()
+            .map(|name| match name.to_ascii_lowercase().as_str() {
+                "sans-serif" | "sansserif" => QueryFamily::Generic(GenericFamily::SansSerif),
+                "serif" => QueryFamily::Generic(GenericFamily::Serif),
+                "monospace" => QueryFamily::Generic(GenericFamily::Monospace),
+                "system-ui" | "systemui" => QueryFamily::Generic(GenericFamily::SystemUi),
+                _ => QueryFamily::Named(name.as_str()),
+            })
+            .collect();
+        q_families.push(QueryFamily::Generic(GenericFamily::SansSerif));
+
+        {
+            let mut query = font_ctx.collection.query(&mut font_ctx.source_cache);
+            query.set_attributes(attrs);
+            query.set_families(q_families);
+            query.set_fallbacks(FallbackKey::new(Script::from_bytes(*b"Hang"), None));
+            let mut count = 0usize;
+            query.matches_with(|qf| {
+                push_unique(query_font_to_blob_ref(qf));
+                count += 1;
+                if count >= 8 {
+                    QueryStatus::Stop
+                } else {
+                    QueryStatus::Continue
+                }
+            });
+        }
+
+        if let Some(fb) = doc_fallback {
+            push_unique(fb.clone());
+        }
+        rule.font_chain = chain;
     }
 }
 
@@ -146,6 +280,7 @@ impl<'a> Extractor<'a> {
 
         let layout = *node.final_layout();
         let (bg_color, borders, radii) = extract_box_visuals(node, in_collapsed_table);
+        let effects = extract_visual_effects(node);
         let hints = self.break_hints.get(&node_id).copied().unwrap_or_default();
 
         // 1. Inline <svg>
@@ -165,6 +300,7 @@ impl<'a> Extractor<'a> {
                 bg_color,
                 borders,
                 radii,
+                effects,
                 break_hints: hints,
                 kind: LayoutNodeKind::Svg { svg_id },
             }));
@@ -280,6 +416,7 @@ impl<'a> Extractor<'a> {
                     bg_color: table_bg,
                     borders: table_borders,
                     radii: table_radii,
+                    effects,
                     break_hints: hints,
                     kind: LayoutNodeKind::Table(table_ir),
                 }));
@@ -301,6 +438,7 @@ impl<'a> Extractor<'a> {
                 bg_color,
                 borders,
                 radii,
+                effects,
                 break_hints: hints,
                 kind: LayoutNodeKind::InlineRoot { inline_id },
             }));
@@ -347,6 +485,7 @@ impl<'a> Extractor<'a> {
             bg_color,
             borders,
             radii,
+            effects,
             break_hints: hints,
             kind,
         }))
@@ -529,6 +668,7 @@ impl<'a> Extractor<'a> {
             };
             let cl = *cell_node.final_layout();
             let (bg_color, borders, radii) = extract_box_visuals(cell_node, raw.collapsed);
+            let cell_effects = extract_visual_effects(cell_node);
 
             let (content, content_offset_x, content_offset_y) = if cell_node.flags.is_inline_root()
                 && let Some(el) = cell_node.element_data()
@@ -567,6 +707,7 @@ impl<'a> Extractor<'a> {
                 bg_color,
                 borders,
                 radii,
+                effects: NodeVisualEffects::default(),
                 break_hints: NodeBreakHints::default(),
                 kind: LayoutNodeKind::Block {
                     children: Vec::new(),
@@ -584,6 +725,7 @@ impl<'a> Extractor<'a> {
                 bg_color,
                 borders,
                 radii,
+                effects: cell_effects,
                 content,
                 content_offset_x,
                 content_offset_y,
