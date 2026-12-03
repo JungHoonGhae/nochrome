@@ -28,11 +28,11 @@ dbg_macro = "deny"
 
 [workspace.dependencies]
 # Internal workspace crates
-nochrome-ir = { path = "crates/nochrome-ir" }
-nochrome-layout = { path = "crates/nochrome-layout", default-features = false }
-nochrome-paginate = { path = "crates/nochrome-paginate" }
-nochrome-pdf = { path = "crates/nochrome-pdf", default-features = false }
-nochrome-core = { path = "crates/nochrome-core", default-features = false }
+nochrome-ir = { path = "crates/nochrome-ir", version = "0.1.0" }
+nochrome-layout = { path = "crates/nochrome-layout", version = "0.1.0", default-features = false }
+nochrome-paginate = { path = "crates/nochrome-paginate", version = "0.1.0" }
+nochrome-pdf = { path = "crates/nochrome-pdf", version = "0.1.0", default-features = false }
+nochrome-core = { path = "crates/nochrome-core", version = "0.1.0", default-features = false }
 
 # Layout / DOM / CSS stack (isolated behind nochrome-layout)
 blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["woff", "text-transform-icu"] }
