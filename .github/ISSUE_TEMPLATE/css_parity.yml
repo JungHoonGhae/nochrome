@@ -1,0 +1,48 @@
+name: HTML/CSS parity gap
+description: Report a layout, typography, or visual rendering difference against Headless Chrome
+title: '[parity]: '
+labels: ['enhancement', 'needs-triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template when `nochrome` renders a valid HTML/CSS document differently from
+        Headless Chrome. Please strip your document down to a minimal reproduction.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Rendering difference
+      description: Which CSS property, layout rule, pagination behaviour, or font feature differs from Chrome?
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal HTML/CSS snippet
+      description: Self-contained HTML/CSS that reproduces the visual difference.
+      render: html
+    validations:
+      required: true
+
+  - type: textarea
+    id: comparison
+    attributes:
+      label: Chrome expected vs nochrome actual
+      description: Describe or attach screenshots comparing Chrome vs nochrome (include MSSIM / AA diff output if you ran `cargo xtask verify`).
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Version, OS, and fonts
+      description: Release tag or commit SHA, OS, and font families used in the snippet.
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to open a pull request for this

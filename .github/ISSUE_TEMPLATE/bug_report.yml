@@ -1,0 +1,63 @@
+name: Bug report
+description: Something does not work as expected
+title: '[bug]: '
+labels: ['bug', 'needs-triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a report. Please search existing issues first,
+        as a bug may already be tracked.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal HTML/CSS reproduction
+      description: Paste the smallest self-contained HTML/CSS snippet that reproduces the bug.
+      render: html
+    validations:
+      required: true
+
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: How are you running it
+      options:
+        - CLI (nochrome)
+        - Rust crate (nochrome-core)
+        - Docker (nochrome:slim)
+        - Docker (nochrome:kr)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release tag, Docker image tag, or commit SHA.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and architecture
+      description: For example, macOS 15 arm64 or Ubuntu 24.04 x86_64.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics and logs
+      description: Output from `nochrome --json`, exit code, or stderr warnings/errors.
+      render: shell

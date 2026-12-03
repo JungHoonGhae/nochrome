@@ -61,6 +61,7 @@ exceptions = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+allow-wildcard-paths = true
 highlight = "all"
 deny = [
     { crate = "blitz-paint", reason = "nochrome bypasses blitz-paint/anyrender to preserve PDF ToUnicode & pagination" },
