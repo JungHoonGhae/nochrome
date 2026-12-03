@@ -1,0 +1,42 @@
+{
+  "id": "02-korean-business-report",
+  "title": "Korean + English Mixed Quarterly Report (A4 2-page)",
+  "expected_pages": 2,
+  "page_size_pt": [595.28, 841.89],
+  "page_size_tolerance_pt": 0.5,
+  "thresholds": {
+    "min_mssim": 0.985,
+    "warn_mssim": 0.970,
+    "max_diff_pct": 1.50,
+    "warn_diff_pct": 3.00
+  },
+  "required_tokens": {
+    "global": [
+      "2026년 4분기 실적 보고서",
+      "한빛클라우드 주식회사",
+      "₩128,450,000",
+      "전년 대비 +18.4%",
+      "Next-Quarter Roadmap"
+    ],
+    "by_page": {
+      "1": [
+        "2026년 4분기 실적 보고서",
+        "₩128,450,000",
+        "전년 대비 +18.4%",
+        "₩54,200,000"
+      ],
+      "2": [
+        "₩21,900,000",
+        "₩13,600,000",
+        "Next-Quarter Roadmap"
+      ]
+    }
+  },
+  "fonts": [
+    "Inter-Regular.ttf",
+    "Inter-SemiBold.ttf",
+    "Inter-Bold.ttf",
+    "NotoSansKR-Regular.ttf",
+    "NotoSansKR-Bold.ttf"
+  ]
+}

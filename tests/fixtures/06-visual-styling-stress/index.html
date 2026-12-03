@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Visual Primitives &amp; Media Showcase</title>
+<style>
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/Inter-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  src: url("../_fonts/Inter-SemiBold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../_fonts/Inter-Bold.ttf") format("truetype");
+}
+
+@page {
+  size: A4;
+  margin: 16mm;
+}
+
+:root {
+  --brand: oklch(0.52 0.18 258);
+  --accent: oklch(0.62 0.17 160);
+  --card-gap: 14px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: "Inter", sans-serif;
+  font-size: 9.2pt;
+  line-height: 1.45;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.banner-gradient {
+  background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 55%, #0284c7 100%);
+  color: #ffffff;
+  border-radius: 14px 4px 14px 4px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+}
+
+.banner-title {
+  font-size: 16pt;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.banner-sub {
+  font-size: 9pt;
+  color: #dbeafe;
+}
+
+.showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--card-gap);
+  margin-bottom: 16px;
+}
+
+.panel {
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 14px;
+  background: #f8fafc;
+}
+
+.panel-caption {
+  font-size: 9.5pt;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 8px;
+}
+
+.panel-note {
+  font-size: 8.2pt;
+  color: #475569;
+  margin-top: 8px;
+}
+
+.gradient-swatch {
+  height: 76px;
+  border-radius: 12px 2px 12px 2px;
+  background: linear-gradient(90deg, var(--brand), var(--accent));
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25), 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+.opacity-stage {
+  position: relative;
+  height: 76px;
+  border-radius: 8px;
+  background: #e2e8f0;
+  padding: 10px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.op-pill {
+  width: calc(50% - 5px);
+  height: 52px;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 8.5pt;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.op-soft {
+  opacity: 0.45;
+  background: #dc2626;
+}
+
+.media-frame {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.shadow-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.08);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.calc-bar-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.calc-bar-fill {
+  width: calc(75% - 12px);
+  height: 12px;
+  background: linear-gradient(90deg, #0284c7, #10b981);
+}
+</style>
+</head>
+<body>
+  <header class="banner-gradient">
+    <h1 class="banner-title">Visual Primitives &amp; Media Showcase</h1>
+    <p class="banner-sub">Border Radius · Layered Box Shadows · Gradients · Opacity · Inline SVG · Raster PNG Alpha &amp; JPEG</p>
+  </header>
+
+  <section class="showcase-grid">
+    <div class="panel">
+      <div class="panel-caption">Linear Gradient</div>
+      <div class="gradient-swatch"></div>
+      <div class="panel-note">Asymmetric <code>border-radius: 12px 2px</code> with layered shadow and CSS variables.</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-caption">Opacity Compositing</div>
+      <div class="opacity-stage">
+        <div class="op-pill">Opacity 1.0</div>
+        <div class="op-pill op-soft">Opacity 0.45</div>
+      </div>
+      <div class="panel-note">Tests CSS <code>calc()</code> width + alpha group compositing.</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-caption">SVG Vector</div>
+      <div class="media-frame">
+        <svg width="200" height="100" viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">
+          <rect x="2" y="2" width="196" height="96" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+          <rect x="22" y="54" width="24" height="32" rx="3" fill="#38bdf8"/>
+          <rect x="58" y="38" width="24" height="48" rx="3" fill="#0284c7"/>
+          <rect x="94" y="22" width="24" height="64" rx="3" fill="#1d4ed8"/>
+          <rect x="130" y="14" width="24" height="72" rx="3" fill="#10b981"/>
+          <path d="M34 46 L70 30 L106 16 L142 10" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="142" cy="10" r="4" fill="#0f172a"/>
+        </svg>
+      </div>
+      <div class="panel-note">Pure vector SVG bar + trendline paths rendered at full resolution.</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-caption">PNG Alpha</div>
+      <div class="media-frame" style="background: #f1f5f9;">
+        <img width="160" height="100" alt="Synthetic transparent PNG badge" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAYAAAABtjuPAAAC7UlEQVR42u3cvVXcQBiFYTRsRkACboDcFVAAiRtwQmoqwimJG3BCAVTgnAZsEgJCjFPOHu+yGs2/njfjHFh90rzcq9HCHh0BAAAAAAAAGJ0p1wsf39y9ubzj8Hp7PTUvIOnIWEVA4hGxmoD75Du5vHq0TP3z8nB/kUvCKbV8pFufjEsknFLJR7x1ixgrYSAfYthe89h9wLREPuJhOw3nJmGIlQ9I4UiIfWHphxR1HFIcEIh14iABVS9yVXEoZTqkYLIKBlKx6bF+w9n300O/9+/Tt2fLXK+GP3oss5nzgjXrd450u36OjGVqeN97x4sE7EU6Mg5UwSOIt+8YRCRgcfm2j1dCwuevn856k+P0x++n7Nd/zfKVOm6P8pWaO7QiXi35cs/Qq3yl5g8tyDdqCvcuX4nzCOTLM9co8uU+n0C+PucbBW/FYX0C9pIuUnBAAXtbVBIOJGCvi0lC94Ag4LpTRApKQBAQ6FDAUepLDUvAbijxp0wjnA8BSVj1PLILOFptzT2f3iXMPb8ElIRV597Qg4Q2ISAgQEAQECAgCAiUwGOYQvz6cl79Mcznn3+a+089CbgS+Vqao6iAo334z9zzaW3RW5tHAq4scVqbi4Ark6+1+YoIOEoN+yxBCQgCAh0K2Ht9qV8JCAKuM0Wk30AJ2Ntikm/ACu5lUcnnHrBbWnzjv8X5qgnYerqkmK9VCVuaK/S+yK3P1ZqErc0TRlrsVudpZdFbTORNS4te81MUcv8itH5PaBNSMQ3tdglYTQbyqeAqlUw8As6SJIWMpCNgcRlJR0D1iX42ISDgTl4e7i9cMqR05EMBX2+vJ5cVMRzijgpGX/eAahgp3ThIQDWMHPUbXcFSEKmcCLFGkxC7XJjTmLMSUBUjtSNRQh3f3L29//rk8urRpZd8MQEVUliujskX246LKnU7CaXhOjcbS27NFt/T/U9CMq5nh7t0X5BkU7FPQthwZBeQiMRrQkAykg4AAAAAAAAAtvkHZm+Cc9FLQEQAAAAASUVORK5CYII=">
+      </div>
+      <div class="panel-note">Embedded RGBA PNG preserving curved transparent corners.</div>
+    </div>
+  </section>
+
+  <section class="shadow-card">
+    <div style="width: 66%;">
+      <div class="panel-caption">JPEG Photo &amp; Layered Shadow Card</div>
+      <p style="font-size: 8.6pt; color: #475569;">
+        Verifies embedded baseline JPEG decoding alongside multi-layered drop shadows,
+        rounded corners, and CSS <code>calc(75% - 12px)</code> bar sizing.
+      </p>
+      <div class="calc-bar-track">
+        <div class="calc-bar-fill"></div>
+      </div>
+    </div>
+    <div>
+      <img width="160" height="100" alt="Synthetic JPEG abstract landscape" style="border-radius: 8px; display: block;" src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDAwMEBAQFBgoGBgUFBgwICQcKDgwPDg4MDQ0PERYTDxAVEQ0NExoTFRcYGRkZDxIbHRsYHRYYGRj/2wBDAQQEBAYFBgsGBgsYEA0QGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBj/wAARCABkAKADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwBiy1MstZiy+9TrL70/Yn860qRpLLU6y1mLL71MsvvVKiejSpGmstTLLWYsvvUyy+9P2J6NKkaay+9TLLWasvvUyy+9P2J6NKkaay1MstZiy+9TJL70/Yno0qRprLU6y+9Ziy+9TJL70/Yno0qRprLUyy1mLL71MsvvT9iejSpGmstTLLWasvvWhDY30ibhbOBnHzYU/rXNiq+GwkVLE1IwT/maX5nq4XB1KrtTi36K5YWWp1lqjJFcW5/fRMnbJHH50qy+9a0HSrwVSjJSi+qd196O+OHlB8s1ZmmstTLLWYsvvU6y+9bqid1KkfPiy+9TLL71mLLU6y+9dvsT+eaVI0ll96mWWs1ZamWWn7E9GlSNNZfepllrMWWp1lp+xPRpUjSWX3qZJfes1ZamSX3p+xPRpUjTWX3qZJazFlqZZafsT0aVI01lqZZazVlqZJafsT0KVI01lqZZfesxZamWWn7E9GlSO70LTUS0W7uI1aR8Mmedq9Qfr/n1rbpFVUQIihVUYAAwAKWv5GzrN6+a4ueKrPd6Lol0S7H6/gsJDCUo0oLb8RHRHQo6hlPUMMiud1G2NldfLxE/Kc5+oro6yPEOF06N8DIkAB79D/hX0/h5m1fCZtTw0X+7q6NdL20fqmt+10cua4aFWi5NaozFl96mWX3rNWWpllr+lfYnztKkfPiy+9TLL71mrLUyy12+xP54pUjSWX3qZZfes1ZamWWn7E9GlSNNZfepll96zFl96nWX3p+xPRpUjSWX3qZZfes1ZamSX3p+xPRpUjTWX3qZJfesxZfepklp+xPRpUjTSX3qZZfes1ZamSWn7E9GlSNNZfepll96zFlqZZafsT0aVI9R8LavHf6UtqxRZ7dQmwHlkAADf0P9Mit6vGIrh45FkjdkdTlWU4IPqK6S38a6vHGVkNvOSc7pEwR7fKQK/DuKfCjFV8VPFZVJOM3dxk7NN72eqavd62ttqfa5fm6VNU6y1XU9Drjde1SO8vxFCUaKHIDqc7icZ/Dise+8RajqSNHPMqwsQfKjXA4/U+vJqmste9wN4b1Mmr/X8fJSqpNRSvaN1q29Lu11a1lrq9LaYvG/WF7OC0NNZfepll96zVlrzP4i/G3SPBg/s3Rlt9Y1g71eNJv3VoRlf3pXOWDD/VjBwDkrxn9TqRjTXNI45Tp0I89R2Rxyy+9TLL71mLL71OsvvXoexP5+pUjTWX3qZZfesxZfepll96fsT0aVI01l96mWX3rMWX3qZZfen7E9GlSNRZfepll968t8VfEqDTw9hoLRXVyyc3asGjiJxjHUOcZ9gcdeRUOi/F2J5I4dd0/yc8Nc2xLKCW4JQ8gAdcEnjgc8cjxNCM+Ry/yPUp4aVr2PXll96mSX3rndI1/StbtjPpV/Fcqv3gpwyckDcp5XODjI5xWqkvvXZGmpK8dUd1Kkaay+9TpL71mLL71MsvvVexPRpUjTWX3qZZfesxZfepll96fsT0aVI01l96nWX3rMWX3qZZfen7E9GlSNNZfenS3cNrayXNzNHDDEheSSRgqooGSSTwAB3rmPEHizRfC2kvf6xepEApaOEEGWcjHyoufmOSPYZySBzXzj45+JmueNbjyi0mn6WFCiwimLK5yCWkOBvOQCMjAwMDOSePF4inhlZ6y7DxOMp4VWesux3XxI+OVzeONJ8CXskFrsPn6kEKSS7lxtjDDKAZ+9gNkcYAy3iFFFfN1q06suaR8xicTUxEuao/8AJeh7WstTLLWasvvUyy+9ffqifAUqRprLUyy1mLL71U1fXrXRdPNxOd8jcRQg8uf6D1Pb8hU1Ixpxc5uyR6VGi27JG9cX9tY2Ul3dzLFDGNzO3b/H6d6828VePLnUxPpulnyrBvlaXBEkw5z9FPp1IHPUiuf1vX7/AFy7aS4kZIM5jt1Y7ExnHHc8nn37Disqvlcdmjq3hR0j+L/4B7VDDKGstwooorxzrHxSywTpNDI8ciMGR0OGUjkEEdDXaaJ8UfEOmOqX7LqduFC7ZcJIAAQMOByemSwYnHbOa4iitaVepRd6crDTa2Pe9E+JnhrVI40uLr+zrluDFc8KCFySJPu46gEkE46ciu1WX3r5PrV0fxLrug7xpOpS26PndHw6EnHO1gRngc4zXtYfO2tK0b+a/wAv+GOujilH4kfUKy+9TLL714/onxhikkjg17TvIzw1zaksoJbglDyAB1wSeOBzx6DpnibRNV06S+sNTt5YIlLSsW2mIc8uGwVHynrjgZr38NicPiP4clft1PbwtSlV+FnSrLXHeNvibpvhMSafbJ9s1cx7liH+rhJxgynORwc7RyQP4QQa4rxt8VWxc6N4ZfH8D6kj/XcI/wBBvz64HRq8mmmluLiSeeV5ZZGLvI7FmZickknqTXk5jm0YXp4fV9/8v6sY4zM1T9yhv3Luta7q3iLVTqOs3r3dyVCb2AAVR0AUAADqcAdST1JrPoor5iUnJ3k7s+flJyd29QooopCPUllqZZazPPVELuwVQMkk4AFc1qviSa4Bt7BnhjDcyg4Zh7eg/X6civ0vH4ujgoc1V6vZdWfPYbCym9Df1nxXDp4aCy2T3QbawYHanrn1PbA989MHhbm5nu7p7m5laSVzlmbvUVFfB47MKuMleei6Loe5SoxpKyCiiiuA1CiiigAooooAKKKKACiiigAooooAKKKKACiiigDQ1W+uLm7eGRgI4nKqq9Dg4yfes+iiu/NJyniqjk76mVFJQVgooorgNQooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP//Z">
+    </div>
+  </section>
+</body>
+</html>

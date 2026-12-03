@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice #INV-2026-0412 — Acme Cloud Systems Ltd.</title>
+<style>
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/Inter-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  src: url("../_fonts/Inter-Medium.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  src: url("../_fonts/Inter-SemiBold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../_fonts/Inter-Bold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/JetBrainsMono-Regular.ttf") format("truetype");
+}
+
+@page {
+  size: A4;
+  margin: 18mm 16mm;
+}
+
+@layer theme, base, utilities;
+
+@layer theme {
+  :root {
+    --font-sans: "Inter", sans-serif;
+    --font-mono: "JetBrains Mono", monospace;
+    --brand-900: oklch(0.24 0.04 256);
+    --brand-600: oklch(0.49 0.16 254);
+    --emerald-bg: oklch(0.93 0.06 160);
+    --emerald-ink: oklch(0.37 0.11 160);
+    --slate-900: oklch(0.21 0.02 256);
+    --slate-600: oklch(0.49 0.02 256);
+    --slate-200: oklch(0.90 0.01 256);
+    --slate-50: oklch(0.98 0.005 256);
+  }
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 9.5pt;
+    line-height: 1.48;
+    color: var(--slate-900);
+    background: #ffffff;
+  }
+}
+
+@layer utilities {
+  .flex { display: flex; }
+  .grid { display: grid; }
+  .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .justify-between { justify-content: space-between; }
+  .items-start { align-items: flex-start; }
+  .items-center { align-items: center; }
+  .gap-6 { gap: 24px; }
+  .gap-3 { gap: 12px; }
+  .mb-6 { margin-bottom: 24px; }
+  .mb-5 { margin-bottom: 20px; }
+  .mb-2 { margin-bottom: 8px; }
+  .mt-6 { margin-top: 24px; }
+  .p-4 { padding: 16px; }
+  .rounded-lg { border-radius: 8px; }
+  .rounded-full { border-radius: 9999px; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .text-right { text-align: right; }
+  .font-semibold { font-weight: 600; }
+  .font-bold { font-weight: 700; }
+}
+
+.invoice-card {
+  border: 1px solid var(--slate-200);
+  border-radius: 10px;
+  padding: 22px 24px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  background: #ffffff;
+}
+
+.brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--brand-900);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13pt;
+}
+
+.company-name {
+  font-size: 13pt;
+  font-weight: 700;
+  color: var(--brand-900);
+}
+
+.muted {
+  color: var(--slate-600);
+  font-size: 8.8pt;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 8.5pt;
+}
+
+.invoice-title {
+  font-size: 20pt;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--brand-900);
+}
+
+.status-pill {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 11px;
+  border-radius: 9999px;
+  background: var(--emerald-bg);
+  color: var(--emerald-ink);
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.meta-box {
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.meta-label {
+  font-size: 7.8pt;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--slate-600);
+  margin-bottom: 4px;
+}
+
+.items-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 20px;
+}
+
+.items-table th {
+  font-size: 8pt;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--slate-600);
+  border-bottom: 1.5px solid var(--brand-900);
+  padding: 8px 6px;
+  text-align: left;
+}
+
+.items-table th.num,
+.items-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.items-table td {
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--slate-200);
+  vertical-align: top;
+}
+
+.sku-tag {
+  font-family: var(--font-mono);
+  font-size: 7.8pt;
+  color: var(--slate-600);
+}
+
+.totals-wrap {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.totals-box {
+  width: 245px;
+  border: 1px solid var(--slate-200);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--slate-50);
+}
+
+.totals-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  font-size: 9pt;
+}
+
+.totals-grand {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1.5px solid var(--brand-900);
+  font-size: 11.5pt;
+  font-weight: 700;
+  color: var(--brand-900);
+}
+
+.notes-footer {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--slate-200);
+  font-size: 8.5pt;
+  color: var(--slate-600);
+}
+</style>
+</head>
+<body>
+  <div class="invoice-card">
+    <header class="flex justify-between items-start mb-6">
+      <div class="flex items-center gap-3">
+        <div class="brand-mark">AC</div>
+        <div>
+          <div class="company-name">Acme Cloud Systems Ltd.</div>
+          <div class="muted">100 Harbor Way, Suite 400, Metropolis</div>
+          <div class="muted">billing@acme-cloud.example.invalid</div>
+        </div>
+      </div>
+      <div class="text-right">
+        <div class="invoice-title">INVOICE</div>
+        <div class="mono">#INV-2026-0412</div>
+        <div class="status-pill">PAID</div>
+      </div>
+    </header>
+
+    <section class="grid grid-cols-2 gap-6 mb-6">
+      <div class="meta-box">
+        <div class="meta-label">Billed To</div>
+        <div class="font-semibold">Northwind Retail Ops Inc.</div>
+        <div class="muted">Attn: Accounts Payable Team</div>
+        <div class="muted">420 Market Plaza, Portview</div>
+        <div class="muted">ap@northwind-ops.example.invalid</div>
+      </div>
+      <div class="meta-box">
+        <div class="meta-label">Invoice Details</div>
+        <div class="flex justify-between mb-2">
+          <span class="muted">Issue Date</span>
+          <span class="font-medium tabular">2026-12-01</span>
+        </div>
+        <div class="flex justify-between mb-2">
+          <span class="muted">Due Date</span>
+          <span class="font-medium tabular">2026-12-15</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="muted">Purchase Order</span>
+          <span class="mono">PO-88412</span>
+        </div>
+      </div>
+    </section>
+
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th style="width: 48%;">Description</th>
+          <th class="num" style="width: 12%;">Qty</th>
+          <th class="num" style="width: 20%;">Unit Price</th>
+          <th class="num" style="width: 20%;">Line Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <div class="font-semibold">Managed PDF Worker Cluster (Dedicated)</div>
+            <div class="sku-tag">SKU-NC-101 · 8 vCPU / Zero-Chrome Runtime</div>
+          </td>
+          <td class="num">2</td>
+          <td class="num">$1,400.00</td>
+          <td class="num font-semibold">$2,800.00</td>
+        </tr>
+        <tr>
+          <td>
+            <div class="font-semibold">High-Throughput Document Queue Add-on</div>
+            <div class="sku-tag">SKU-NC-102 · Up to 500k renders / month</div>
+          </td>
+          <td class="num">1</td>
+          <td class="num">$950.00</td>
+          <td class="num font-semibold">$950.00</td>
+        </tr>
+        <tr>
+          <td>
+            <div class="font-semibold">CJK Static Font &amp; Subsetting Pack</div>
+            <div class="sku-tag">SKU-NC-103 · Hangul &amp; Latin Typographic Bundle</div>
+          </td>
+          <td class="num">1</td>
+          <td class="num">$600.00</td>
+          <td class="num font-semibold">$600.00</td>
+        </tr>
+        <tr>
+          <td>
+            <div class="font-semibold">Enterprise SLA &amp; Audit Verification Support</div>
+            <div class="sku-tag">SKU-NC-104 · Monthly 99.95% Uptime Coverage</div>
+          </td>
+          <td class="num">1</td>
+          <td class="num">$500.00</td>
+          <td class="num font-semibold">$500.00</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="totals-wrap">
+      <div class="totals-box tabular">
+        <div class="totals-row">
+          <span class="muted">Subtotal</span>
+          <span>$4,850.00</span>
+        </div>
+        <div class="totals-row">
+          <span class="muted">Tax (0.0%)</span>
+          <span>$0.00</span>
+        </div>
+        <div class="totals-row">
+          <span class="muted">Credits Applied</span>
+          <span>$0.00</span>
+        </div>
+        <div class="totals-row totals-grand">
+          <span>Total Paid (USD)</span>
+          <span>$4,850.00</span>
+        </div>
+      </div>
+    </div>
+
+    <footer class="notes-footer">
+      <div class="font-semibold" style="color: var(--slate-900); margin-bottom: 3px;">Payment Confirmation &amp; Remittance</div>
+      <p>Payment settled via ACH transfer Reference #ACH-20261202-094. Please retain this receipt for quarterly bookkeeping and audit compliance.</p>
+    </footer>
+  </div>
+</body>
+</html>

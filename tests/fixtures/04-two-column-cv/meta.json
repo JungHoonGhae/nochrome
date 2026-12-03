@@ -1,0 +1,36 @@
+{
+  "id": "04-two-column-cv",
+  "title": "Modern Two-Column CV / Resume (Synthetic Persona: Alex Kim)",
+  "expected_pages": 1,
+  "page_size_pt": [595.28, 841.89],
+  "page_size_tolerance_pt": 0.5,
+  "thresholds": {
+    "min_mssim": 0.985,
+    "warn_mssim": 0.970,
+    "max_diff_pct": 1.50,
+    "warn_diff_pct": 3.00
+  },
+  "required_tokens": {
+    "global": [
+      "Alex Kim",
+      "Principal Systems Engineer",
+      "EXPERIENCE",
+      "SKILLS",
+      "2023–2026"
+    ],
+    "by_page": {
+      "1": [
+        "Alex Kim",
+        "EXPERIENCE",
+        "SKILLS",
+        "2023–2026"
+      ]
+    }
+  },
+  "fonts": [
+    "Inter-Regular.ttf",
+    "Inter-Medium.ttf",
+    "Inter-SemiBold.ttf",
+    "Inter-Bold.ttf"
+  ]
+}

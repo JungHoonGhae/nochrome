@@ -1,8 +1,10 @@
 /target
+target/verify/
 Cargo.lock
 *.pdf
 *.png
 !tests/fixtures/**/*.png
+tests/fixtures/_fonts/*.ttf
 .DS_Store
 .env
 .env.*

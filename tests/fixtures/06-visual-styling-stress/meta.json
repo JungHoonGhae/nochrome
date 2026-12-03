@@ -1,0 +1,35 @@
+{
+  "id": "06-visual-styling-stress",
+  "title": "Visual Primitives & Media Showcase (Gradients, Shadows, Opacity, SVG, PNG, JPEG)",
+  "expected_pages": 1,
+  "page_size_pt": [595.28, 841.89],
+  "page_size_tolerance_pt": 0.5,
+  "thresholds": {
+    "min_mssim": 0.985,
+    "warn_mssim": 0.970,
+    "max_diff_pct": 1.50,
+    "warn_diff_pct": 3.00
+  },
+  "required_tokens": {
+    "global": [
+      "Linear Gradient",
+      "Opacity Compositing",
+      "SVG Vector",
+      "PNG Alpha",
+      "JPEG Photo"
+    ],
+    "by_page": {
+      "1": [
+        "Linear Gradient",
+        "SVG Vector",
+        "PNG Alpha",
+        "JPEG Photo"
+      ]
+    }
+  },
+  "fonts": [
+    "Inter-Regular.ttf",
+    "Inter-SemiBold.ttf",
+    "Inter-Bold.ttf"
+  ]
+}
