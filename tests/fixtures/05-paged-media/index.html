@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CSS @page Paged Media Specification Suite</title>
+<style>
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/Inter-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  src: url("../_fonts/Inter-SemiBold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../_fonts/Inter-Bold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/JetBrainsMono-Regular.ttf") format("truetype");
+}
+
+@page {
+  size: A4;
+  margin: 22mm 18mm;
+  @top-right {
+    content: "nochrome Paged Media Spec";
+    font-size: 8.5pt;
+    color: #64748b;
+  }
+  @bottom-center {
+    content: "Page " counter(page) " of " counter(pages);
+    font-size: 8.5pt;
+    color: #475569;
+  }
+}
+
+@page :first {
+  margin: 26mm 18mm 22mm 18mm;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: "Inter", sans-serif;
+  font-size: 10pt;
+  line-height: 1.55;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.screen-only {
+  background: #fee2e2;
+  color: #991b1b;
+  padding: 8px 12px;
+  border: 1px solid #ef4444;
+  margin-bottom: 12px;
+}
+
+@media print {
+  .screen-only {
+    display: none;
+  }
+}
+
+.cover-box {
+  background: #0f172a;
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 36px 28px;
+  margin-top: 24px;
+}
+
+.cover-kicker {
+  font-size: 8.5pt;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #93c5fd;
+  margin-bottom: 10px;
+}
+
+.cover-title {
+  font-size: 22pt;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 12px;
+}
+
+.cover-sub {
+  font-size: 10.5pt;
+  color: #cbd5e1;
+  margin-bottom: 18px;
+}
+
+.cover-meta {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid #334155;
+  padding-top: 14px;
+  font-size: 8.8pt;
+  color: #94a3b8;
+}
+
+.page-section {
+  break-before: page;
+  page-break-before: always;
+}
+
+h2 {
+  font-size: 14pt;
+  font-weight: 700;
+  color: #0f172a;
+  border-bottom: 2px solid #2563eb;
+  padding-bottom: 6px;
+  margin-bottom: 14px;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+h3 {
+  font-size: 11pt;
+  font-weight: 600;
+  margin: 14px 0 6px 0;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+p {
+  margin-bottom: 10px;
+}
+
+.spec-card {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  break-inside: avoid;
+}
+
+code {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 8.8pt;
+  background: #e2e8f0;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+</style>
+</head>
+<body>
+  <div class="screen-only">SCREEN ONLY NOTICE — suppressed under @media print</div>
+
+  <section class="cover-box">
+    <div class="cover-kicker">Document Standard · Cover</div>
+    <h1 class="cover-title">CSS Paged Media &amp; Margin Box Compliance</h1>
+    <p class="cover-sub">
+      Verifies @page size, @page :first overrides, @top-right and @bottom-center margin boxes,
+      counter(page) / counter(pages) substitution, break-before: page, and break-after: avoid.
+    </p>
+    <div class="cover-meta">
+      <span>Edition v0.1</span>
+      <span>Target Pages: 3 (A4)</span>
+      <span>Margins: 22mm / 18mm</span>
+    </div>
+  </section>
+
+  <section class="page-section">
+    <h2>Section 1 — Forced Page Break &amp; Running Margin Boxes</h2>
+    <p>
+      This page begins with an explicit <code>break-before: page</code> rule. The outer page margins
+      are configured via <code>@page { size: A4; margin: 22mm 18mm; }</code>, while the header and footer
+      bands render running labels using <code>@top-right</code> and <code>@bottom-center</code>.
+    </p>
+    <div class="spec-card">
+      <h3>Expected Margin Box Tokens</h3>
+      <p style="margin-bottom:0;">
+        Top right header displays <strong>nochrome Paged Media Spec</strong> and bottom center footer
+        renders <strong>Page 2 of 3</strong> cleanly inside the page margin band.
+      </p>
+    </div>
+    <h3>Heading Keep-With-Next Behavior</h3>
+    <p>
+      Subheadings carry <code>break-after: avoid</code> so a heading never sits stranded at the bottom
+      of a page without its accompanying paragraph body.
+    </p>
+  </section>
+
+  <section class="page-section">
+    <h2>Section 2 — Final Page Verification &amp; Closing Summary</h2>
+    <p>
+      Page 3 validates consistent continuation of running margin boxes across the final page boundary.
+      The footer counter must advance monotonically to <strong>Page 3 of 3</strong> with zero
+      overlapping glyphs or clipped borders.
+    </p>
+    <div class="spec-card">
+      <h3>Fragmentation Checklist</h3>
+      <p style="margin-bottom:0;">
+        1. Cover remains isolated on page 1.<br>
+        2. Section 1 starts cleanly at y = 0 on page 2.<br>
+        3. Section 2 starts cleanly at y = 0 on page 3.
+      </p>
+    </div>
+  </section>
+</body>
+</html>

@@ -1,0 +1,47 @@
+{
+  "id": "03-multipage-table",
+  "title": "Multi-Page Repeating-thead Financial Audit Ledger (A4 3-page)",
+  "expected_pages": 3,
+  "page_size_pt": [595.28, 841.89],
+  "page_size_tolerance_pt": 0.5,
+  "thresholds": {
+    "min_mssim": 0.985,
+    "warn_mssim": 0.970,
+    "max_diff_pct": 1.50,
+    "warn_diff_pct": 3.00
+  },
+  "required_tokens": {
+    "global": [
+      "AUD-2026-Q4",
+      "LD-001",
+      "LD-080",
+      "₩243,230,000"
+    ],
+    "by_page": {
+      "1": [
+        "항목 코드",
+        "거래처",
+        "금액",
+        "LD-001"
+      ],
+      "2": [
+        "항목 코드",
+        "거래처",
+        "금액"
+      ],
+      "3": [
+        "항목 코드",
+        "거래처",
+        "금액",
+        "LD-080",
+        "₩243,230,000"
+      ]
+    }
+  },
+  "fonts": [
+    "Inter-Regular.ttf",
+    "Inter-Bold.ttf",
+    "NotoSansKR-Regular.ttf",
+    "NotoSansKR-Bold.ttf"
+  ]
+}

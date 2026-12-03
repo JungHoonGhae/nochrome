@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "fonts": [
+    {
+      "filename": "Inter-Regular.ttf",
+      "family": "Inter",
+      "weight": 400,
+      "style": "normal",
+      "license": "OFL-1.1",
+      "license_file": "OFL-Inter.txt",
+      "bytes": 324820,
+      "sha256": "1b08e7fc267a5c7e1d614100f604b83e7e8a0be241f0f288faa2b3ac93a683ba",
+      "url": "https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZg.ttf"
+    },
+    {
+      "filename": "Inter-Medium.ttf",
+      "family": "Inter",
+      "weight": 500,
+      "style": "normal",
+      "license": "OFL-1.1",
+      "license_file": "OFL-Inter.txt",
+      "bytes": 325304,
+      "sha256": "8c883f63b2c4157d997319f2c8bc6995ed4357ef371940d31ca159004a4aae63",
+      "url": "https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuI6fMZg.ttf"
+    },
+    {
+      "filename": "Inter-SemiBold.ttf",
+      "family": "Inter",
+      "weight": 600,
+      "style": "normal",
+      "license": "OFL-1.1",
+      "license_file": "OFL-Inter.txt",
+      "bytes": 326048,
+      "sha256": "e7a1aaf7eda9f2fad4131725fa556265ec75ca7b2d756260173a040363e8d4f7",
+      "url": "https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuGKYMZg.ttf"
+    },
+    {
+      "filename": "Inter-Bold.ttf",
+      "family": "Inter",
+      "weight": 700,
+      "style": "normal",
+      "license": "OFL-1.1",
+      "license_file": "OFL-Inter.txt",
+      "bytes": 326468,
+      "sha256": "b37284b5701b6b168dfc770aa1a4ac492106422fd3ba76bc7641e37434e8019c",
+      "url": "https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf"
+    },
+    {
+      "filename": "JetBrainsMono-Regular.ttf",
+      "family": "JetBrains Mono",
+      "weight": 400,
+      "style": "normal",
+      "license": "OFL-1.1",
+      "license_file": "OFL-JetBrainsMono.txt",
+      "bytes": 112172,
+      "sha256": "44ce4a84f20d60f24539bd0cef11f79c29e38609e0f8adf18551c9794a5d9dc3",
+      "url": "https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbY2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKxjPQ.ttf"
+    },
+    {
+      "filename": "JetBrainsMono-Bold.ttf",
+      "family": "JetBrains Mono",
+      "weight": 700,
+      "style": "normal",
+      "license": "OFL-1.1",
+      "license_file": "OFL-JetBrainsMono.txt",
+      "bytes": 112092,
+      "sha256": "a1d92abc6b02a87faed23d98067ab1027e8e95242fd7c9978a072ea383b89d1a",
+      "url": "https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbY2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8L6tjPQ.ttf"
+    },
+    {
+      "filename": "NotoSansKR-Regular.ttf",
+      "family": "Noto Sans KR",
+      "weight": 400,
+      "style": "normal",
+      "license": "OFL-1.1",
+      "license_file": "OFL-NotoSansKR.txt",
+      "bytes": 6170740,
+      "sha256": "84e2b8acadd0a01af9f0de6b0a2d29117fb5b0eabd7c2f8353d9d2da0461d5fa",
+      "url": "https://fonts.gstatic.com/s/notosanskr/v40/PbyxFmXiEBPT4ITbgNA5Cgms3VYcOA-vvnIzzuoyeLQ.ttf"
+    },
+    {
+      "filename": "NotoSansKR-Bold.ttf",
+      "family": "Noto Sans KR",
+      "weight": 700,
+      "style": "normal",
+      "license": "OFL-1.1",
+      "license_file": "OFL-NotoSansKR.txt",
+      "bytes": 6168800,
+      "sha256": "7c81aeacbc15d1a18de6928dddf66cf272fa1dcc401715cfd8325def9390533f",
+      "url": "https://fonts.gstatic.com/s/notosanskr/v40/PbyxFmXiEBPT4ITbgNA5Cgms3VYcOA-vvnIzzg01eLQ.ttf"
+    }
+  ]
+}

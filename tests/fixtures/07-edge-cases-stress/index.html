@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Adversarial Layout &amp; Overflow Edge-Case Stress Test</title>
+<style>
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/Inter-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../_fonts/Inter-Bold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Noto Sans KR";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/NotoSansKR-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Noto Sans KR";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../_fonts/NotoSansKR-Bold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/JetBrainsMono-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../_fonts/JetBrainsMono-Bold.ttf") format("truetype");
+}
+
+@page {
+  size: A4;
+  margin: 16mm;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: "Inter", "Noto Sans KR", sans-serif;
+  font-size: 9.2pt;
+  line-height: 1.48;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+h1 {
+  font-size: 15pt;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+h2 {
+  font-size: 11pt;
+  font-weight: 700;
+  margin: 14px 0 8px 0;
+  border-left: 3px solid #0284c7;
+  padding-left: 8px;
+}
+
+.url-box {
+  width: 280px;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 8.2pt;
+  margin-bottom: 12px;
+}
+
+.outer-flex {
+  display: flex;
+  gap: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 12px;
+  background: #ffffff;
+  margin-bottom: 14px;
+}
+
+.nested-grid {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: #f1f5f9;
+  padding: 8px;
+  border-radius: 6px;
+}
+
+.inner-flex {
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+
+.empty-bordered {
+  border: 2px dashed #94a3b8;
+  padding: 10px;
+  margin-bottom: 8px;
+}
+
+.zero-height {
+  height: 0;
+  border-top: 2px solid #0f172a;
+  margin: 10px 0 14px 0;
+}
+
+.neg-card {
+  position: relative;
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  border-radius: 8px;
+  padding: 14px;
+  margin-top: 18px;
+}
+
+.neg-badge {
+  display: inline-block;
+  margin-top: -24px;
+  margin-bottom: 6px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 7.8pt;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+pre.code-block {
+  font-family: "JetBrains Mono", "Noto Sans KR", monospace;
+  font-size: 8.2pt;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  padding: 14px;
+  margin-top: 10px;
+}
+
+.page-two {
+  break-before: page;
+  page-break-before: always;
+}
+</style>
+</head>
+<body>
+  <h1>Adversarial Layout &amp; Overflow Edge-Case Stress Test</h1>
+
+  <h2>1. Long Unbroken URL Wrapping (overflow-wrap: anywhere + overflow: hidden)</h2>
+  <div class="url-box">
+    https://example.invalid/artifacts/verification/deeply/nested/unbroken-segment/0123456789abcdef0123456789abcdef0123456789abcdef/report.json
+  </div>
+
+  <h2>2. Flex-inside-Grid-inside-Flex with min-width: 0</h2>
+  <div class="outer-flex">
+    <div class="nested-grid">
+      <div class="inner-flex">
+        <span style="font-weight:700;">Slot A1</span>
+        <span style="font-size:8pt; color:#475569;">min-width: 0</span>
+      </div>
+      <div class="inner-flex">
+        <span style="font-weight:700;">Slot A2</span>
+        <span style="font-size:8pt; color:#475569;">shrink ok</span>
+      </div>
+      <div class="inner-flex">
+        <span style="font-weight:700;">Slot B1</span>
+        <span style="font-size:8pt; color:#475569;">한글 레이블</span>
+      </div>
+      <div class="inner-flex">
+        <span style="font-weight:700;">Slot B2</span>
+        <span style="font-size:8pt; color:#475569;">grid cell</span>
+      </div>
+    </div>
+    <div style="width: 140px; background: #e0f2fe; border-radius: 6px; padding: 8px; font-size: 8.2pt;">
+      <strong>Fixed Sidebar</strong>
+      <p style="margin-top:4px;">Co-aligned sibling inside outer flex container.</p>
+    </div>
+  </div>
+
+  <h2>3. Empty Padded Boxes, Zero-Height Borders &amp; Negative Margins</h2>
+  <div class="empty-bordered"></div>
+  <div class="zero-height"></div>
+  <div class="neg-card">
+    <div class="neg-badge">NEGATIVE MARGIN BADGE</div>
+    <p>Paragraph text immediately below a negative top-margin badge must remain cleanly readable with zero clipping or missing text.</p>
+  </div>
+
+  <section class="page-two">
+    <h2>4. White-Space Pre-Wrap Code Block &amp; Indentation Preservation (Page 2)</h2>
+    <p>Indentation, blank lines, and mixed Korean comments inside <code>white-space: pre-wrap</code> must survive layout and text extraction intact.</p>
+    <pre class="code-block">pub fn verify_edge_case(score: f64) -&gt; bool {
+    // 한국어 주석: 0.985 이상일 때 통과 (indentation preserved)
+    let threshold = 0.985;
+    if score &gt;= threshold {
+        return true;
+    }
+    false
+}</pre>
+  </section>
+</body>
+</html>

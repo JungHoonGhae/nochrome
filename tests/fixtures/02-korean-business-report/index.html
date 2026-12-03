@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>2026년 4분기 실적 보고서 — 한빛클라우드 주식회사</title>
+<style>
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/Inter-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  src: url("../_fonts/Inter-SemiBold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../_fonts/Inter-Bold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Noto Sans KR";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../_fonts/NotoSansKR-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Noto Sans KR";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../_fonts/NotoSansKR-Bold.ttf") format("truetype");
+}
+
+@page {
+  size: A4;
+  margin: 18mm 16mm;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: "Inter", "Noto Sans KR", sans-serif;
+  font-size: 9.8pt;
+  line-height: 1.55;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+p, li {
+  word-break: keep-all;
+}
+
+.hero {
+  background: #0f172a;
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.hero-eyebrow {
+  font-size: 8pt;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #93c5fd;
+  margin-bottom: 4px;
+}
+
+.hero-title {
+  font-size: 16.5pt;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.hero-sub {
+  font-size: 9pt;
+  color: #cbd5e1;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.kpi-card {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.kpi-label {
+  font-size: 8.5pt;
+  color: #475569;
+  margin-bottom: 4px;
+}
+
+.kpi-val {
+  font-size: 14pt;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 2px;
+}
+
+.kpi-delta {
+  font-size: 8.5pt;
+  font-weight: 700;
+  color: #047857;
+}
+
+h2 {
+  font-size: 11.5pt;
+  font-weight: 700;
+  color: #0f172a;
+  padding-left: 9px;
+  border-left: 3px solid #2563eb;
+  margin: 14px 0 8px 0;
+}
+
+p {
+  margin-bottom: 9px;
+}
+
+ul, ol {
+  margin: 6px 0 12px 20px;
+}
+
+li {
+  margin-bottom: 5px;
+}
+
+ul ul {
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.callout {
+  break-inside: avoid;
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-left: 5px solid #d97706;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 14px 0;
+}
+
+.callout-title {
+  font-weight: 700;
+  color: #92400e;
+  margin-bottom: 4px;
+}
+
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 14px 0;
+  font-size: 9pt;
+}
+
+.summary-table th,
+.summary-table td {
+  border: 1px solid #cbd5e1;
+  padding: 7px 9px;
+  text-align: left;
+}
+
+.summary-table th {
+  background: #1e293b;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.summary-table td.num,
+.summary-table th.num {
+  text-align: right;
+}
+
+.summary-table tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+</style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-eyebrow">QUARTERLY OPERATIONS BRIEF · HANBIT CLOUD CORP.</div>
+    <h1 class="hero-title">2026년 4분기 실적 보고서</h1>
+    <p class="hero-sub">한빛클라우드 주식회사 · Q4 2026 Korean &amp; English Mixed Document Report</p>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">분기 총 매출액 (Total Revenue)</div>
+      <div class="kpi-val">₩128,450,000</div>
+      <div class="kpi-delta">전년 대비 +18.4% 성장</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">문서 렌더링 평균 응답시간 (p95)</div>
+      <div class="kpi-val">18.6 ms</div>
+      <div class="kpi-delta">SLA 50 ms 목표 2.6x 초과 달성</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">엔터프라이즈 활성 고객사</div>
+      <div class="kpi-val">142 개사</div>
+      <div class="kpi-delta">분기 순증 +19 개사</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">서비스 가용성 (Uptime SLA)</div>
+      <div class="kpi-val">99.98%</div>
+      <div class="kpi-delta">무중단 릴리스 24회 완료</div>
+    </div>
+  </section>
+
+  <h2>1. 핵심 경영 요약 (Executive Highlights)</h2>
+  <p>
+    한빛클라우드 주식회사는 2026년 4분기 동안 클라우드 전자문서 및 자동화 정산 파이프라인의 안정적인 확장을 통해
+    매출 ₩128,450,000을 기록하며 전년 대비 +18.4% 성장을 달성했습니다. 특히 한국어와 영문, 통화 기호(₩, $),
+    백분율(%)이 혼용된 고밀도 보고서 수요가 금융 및 리테일 고객군에서 크게 증가했습니다.
+  </p>
+  <p>
+    인프라 부문에서는 컨테이너 이미지 경량화와 폰트 서브세팅 파이프라인 개선을 통해 페이지당 PDF 출력 용량을
+    기존 대비 41% 절감했으며, 고객사의 대량 청구서 배치 처리 지연 시간을 크게 단축했습니다.
+  </p>
+
+  <h2>2. 주요 사업 부문별 성과 및 세부 과제</h2>
+  <ul>
+    <li>
+      <strong>문서 렌더링 코어 플랫폼 (Core Rendering Platform)</strong>
+      <ul>
+        <li>고정폭 숫자 정렬과 정적 TrueType 폰트 고정으로 크로스 플랫폼 레이아웃 편차를 0.5% 이내로 유지했습니다.</li>
+        <li>다중 페이지 감사 원장과 한글 영수증에서 UTF-8 텍스트 검색 및 복사 무결성(치환 문자 U+FFFD 0건)을 확보했습니다.</li>
+      </ul>
+    </li>
+    <li>
+      <strong>엔터프라이즈 정산 및 리포트 자동화 (Enterprise Reporting)</strong>
+      <ul>
+        <li>월간 정기 정산서 84만 건을 처리하며 장애 0건을 유지했습니다.</li>
+        <li>신규 파트너 온보딩 기간을 평균 5영업일에서 1영업일로 단축했습니다.</li>
+      </ul>
+    </li>
+  </ul>
+
+  <div class="callout">
+    <div class="callout-title">보안 및 오프라인 정책 안내 (Offline Resource Governance)</div>
+    <p style="margin-bottom:0;">
+      모든 프로덕션 문서 템플릿은 외부 네트워크 호출 없이 로컬 정적 폰트와 내장 스타일시트만 사용하도록 검증됩니다.
+      상대 경로 접근 역시 지정된 작업 디렉터리 샌드박스 내부로 엄격히 제한됩니다.
+    </p>
+  </div>
+
+  <h2>3. 부문별 분기 실적 상세 (Departmental Breakdown)</h2>
+  <table class="summary-table">
+    <thead>
+      <tr>
+        <th style="width: 34%;">사업 부문</th>
+        <th style="width: 22%;">담당 조직</th>
+        <th class="num" style="width: 22%;">4분기 실적</th>
+        <th class="num" style="width: 22%;">전년 대비</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>클라우드 PDF API 서비스</td>
+        <td>플랫폼 엔지니어링</td>
+        <td class="num">₩54,200,000</td>
+        <td class="num">+22.1%</td>
+      </tr>
+      <tr>
+        <td>대량 청구서 배치 파이프라인</td>
+        <td>커머스 솔루션</td>
+        <td class="num">₩38,750,000</td>
+        <td class="num">+16.8%</td>
+      </tr>
+      <tr>
+        <td>감사 리포트 및 아카이빙</td>
+        <td>컴플라이언스</td>
+        <td class="num">₩21,900,000</td>
+        <td class="num">+14.5%</td>
+      </tr>
+      <tr>
+        <td>전용 기술 지원 및 컨설팅</td>
+        <td>고객 성공팀</td>
+        <td class="num">₩13,600,000</td>
+        <td class="num">+12.0%</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>4. 2027년 1분기 핵심 실행 계획 (Next-Quarter Roadmap)</h2>
+  <ol>
+    <li><strong>CSS Paged Media 정합성 고도화:</strong> 머리글·바닥글 여백 박스 및 자동 페이지 번호 카운터 정확도를 전수 검증합니다.</li>
+    <li><strong>다국어 혼합 테이블 최적화:</strong> 한글과 영문이 함께 포함된 가변 폭 열 분배 알고리즘의 줄바꿈 일관성을 강화합니다.</li>
+    <li><strong>경량 컨테이너 배포 표준화:</strong> 15MB 이하 초경량 실행 이미지와 한국어 기본 폰트 번들 이미지를 정식 배포합니다.</li>
+    <li><strong>자동화된 회귀 검증 루프:</strong> 7개 핵심 문서 픽스처에 대해 매 커밋 픽셀 차이(MSSIM 0.985 이상)를 검증합니다.</li>
+  </ol>
+</body>
+</html>

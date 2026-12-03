@@ -1,0 +1,36 @@
+{
+  "id": "01-tailwind-invoice",
+  "title": "Modern SaaS Invoice (Tailwind CSS v4 style, A4 1-page)",
+  "expected_pages": 1,
+  "page_size_pt": [595.28, 841.89],
+  "page_size_tolerance_pt": 0.5,
+  "thresholds": {
+    "min_mssim": 0.985,
+    "warn_mssim": 0.970,
+    "max_diff_pct": 1.50,
+    "warn_diff_pct": 3.00
+  },
+  "required_tokens": {
+    "global": [
+      "#INV-2026-0412",
+      "$4,850.00",
+      "PAID",
+      "Acme Cloud Systems Ltd.",
+      "SKU-NC-101"
+    ],
+    "by_page": {
+      "1": [
+        "#INV-2026-0412",
+        "$4,850.00",
+        "PAID"
+      ]
+    }
+  },
+  "fonts": [
+    "Inter-Regular.ttf",
+    "Inter-Medium.ttf",
+    "Inter-SemiBold.ttf",
+    "Inter-Bold.ttf",
+    "JetBrainsMono-Regular.ttf"
+  ]
+}

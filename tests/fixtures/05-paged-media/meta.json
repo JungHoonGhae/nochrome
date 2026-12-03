@@ -1,0 +1,43 @@
+{
+  "id": "05-paged-media",
+  "title": "CSS @page Paged Media, Margin Boxes, and Forced Page Breaks (A4 3-page)",
+  "expected_pages": 3,
+  "page_size_pt": [595.28, 841.89],
+  "page_size_tolerance_pt": 0.5,
+  "thresholds": {
+    "min_mssim": 0.985,
+    "warn_mssim": 0.970,
+    "max_diff_pct": 1.50,
+    "warn_diff_pct": 3.00
+  },
+  "required_tokens": {
+    "global": [
+      "CSS Paged Media",
+      "Section 1",
+      "Section 2",
+      "nochrome Paged Media Spec",
+      "Page 2 of 3"
+    ],
+    "by_page": {
+      "1": [
+        "CSS Paged Media",
+        "Edition v0.1",
+        "Page 1 of 3"
+      ],
+      "2": [
+        "Section 1",
+        "Page 2 of 3"
+      ],
+      "3": [
+        "Section 2",
+        "Page 3 of 3"
+      ]
+    }
+  },
+  "fonts": [
+    "Inter-Regular.ttf",
+    "Inter-SemiBold.ttf",
+    "Inter-Bold.ttf",
+    "JetBrainsMono-Regular.ttf"
+  ]
+}
