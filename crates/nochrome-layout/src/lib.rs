@@ -9,7 +9,9 @@ mod extract;
 mod fonts;
 mod net;
 mod page_rules;
+mod paint_extract;
 mod svg_sizing;
+mod table_layout;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -141,6 +143,7 @@ pub fn layout_html(
 
     let t_layout0 = Instant::now();
     doc.resolve(0.0);
+    table_layout::calibrate_tables(&mut doc);
     let break_hints = resolve_node_break_hints(&doc, &paged_css);
     let layout_ir =
         extract::extract_layout_document(&doc, paged_css.page_rules, &break_hints, fonts);

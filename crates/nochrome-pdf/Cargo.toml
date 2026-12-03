@@ -23,3 +23,8 @@ skrifa = { workspace = true }
 read-fonts = { workspace = true }
 smallvec = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+nochrome-layout = { workspace = true, features = ["system-fonts"] }
+nochrome-paginate = { workspace = true }
+tempfile = { workspace = true }

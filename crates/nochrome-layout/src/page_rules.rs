@@ -6,8 +6,9 @@ use cssparser::{
     RuleBodyItemParser, RuleBodyParser, ToCss as _, Token,
 };
 use nochrome_ir::{
-    BreakMode, ColorRgba, MarginBoxRule, MarginContentPart, NodeBreakHints, PX_PER_INCH, PX_PER_MM,
-    PX_PER_PT, PageBoxSpec, PageRuleSet,
+    BorderEdges, BreakMode, ColorRgba, CounterStyle, EdgeInsetsPx, MarginBoxRule,
+    MarginContentPart, MarginTextAlign, MarginVerticalAlign, NodeBreakHints, PX_PER_INCH,
+    PX_PER_MM, PX_PER_PT, PageBoxSpec, PageRuleSet,
 };
 
 use crate::color::parse_css_color_simple;
@@ -81,6 +82,7 @@ pub(crate) fn extract_via_cssparser(
     let mut default_override = PartialPageOverride::default();
     let mut first_override: Option<PartialPageOverride> = None;
     let mut margin_boxes = Vec::new();
+    let mut first_page_margin_boxes = Vec::new();
     let mut page_rule_count = 0usize;
     let mut break_rules = Vec::new();
 
@@ -92,6 +94,7 @@ pub(crate) fn extract_via_cssparser(
             default_override: &mut default_override,
             first_override: &mut first_override,
             margin_boxes: &mut margin_boxes,
+            first_page_margin_boxes: &mut first_page_margin_boxes,
             page_rule_count: &mut page_rule_count,
             break_rules: &mut break_rules,
         };
@@ -116,6 +119,7 @@ pub(crate) fn extract_via_cssparser(
             default_page,
             first_page,
             margin_boxes,
+            first_page_margin_boxes,
             page_rule_count,
         },
         break_rules,
@@ -204,6 +208,7 @@ struct TopLevelCssParser<'a> {
     default_override: &'a mut PartialPageOverride,
     first_override: &'a mut Option<PartialPageOverride>,
     margin_boxes: &'a mut Vec<MarginBoxRule>,
+    first_page_margin_boxes: &'a mut Vec<MarginBoxRule>,
     page_rule_count: &'a mut usize,
     break_rules: &'a mut Vec<BreakStyleRule>,
 }
@@ -271,15 +276,15 @@ impl<'i, 'a> AtRuleParser<'i> for TopLevelCssParser<'a> {
                 let mut page_parser = PageBodyParser {
                     spec: base,
                     margin_boxes: Vec::new(),
-                    collect_margin_boxes: !is_first,
                 };
                 let iter = RuleBodyParser::new(input, &mut page_parser);
                 for _res in iter {}
                 if is_first {
                     *self.first_override = Some(page_parser.spec);
+                    merge_margin_box_rules(self.first_page_margin_boxes, page_parser.margin_boxes);
                 } else {
                     *self.default_override = page_parser.spec;
-                    self.margin_boxes.extend(page_parser.margin_boxes);
+                    merge_margin_box_rules(self.margin_boxes, page_parser.margin_boxes);
                 }
             }
             TopPrelude::Media { matches } => {
@@ -289,6 +294,7 @@ impl<'i, 'a> AtRuleParser<'i> for TopLevelCssParser<'a> {
                     default_override: self.default_override,
                     first_override: self.first_override,
                     margin_boxes: self.margin_boxes,
+                    first_page_margin_boxes: self.first_page_margin_boxes,
                     page_rule_count: self.page_rule_count,
                     break_rules: self.break_rules,
                 };
@@ -302,6 +308,7 @@ impl<'i, 'a> AtRuleParser<'i> for TopLevelCssParser<'a> {
                     default_override: self.default_override,
                     first_override: self.first_override,
                     margin_boxes: self.margin_boxes,
+                    first_page_margin_boxes: self.first_page_margin_boxes,
                     page_rule_count: self.page_rule_count,
                     break_rules: self.break_rules,
                 };
@@ -380,10 +387,23 @@ impl<'i, 'a> RuleBodyItemParser<'i, (), ()> for TopLevelCssParser<'a> {
     }
 }
 
+fn merge_margin_box_rules(dest: &mut Vec<MarginBoxRule>, incoming: Vec<MarginBoxRule>) {
+    for rule in incoming {
+        dest.retain(|existing| existing.area != rule.area);
+        dest.push(rule);
+    }
+}
+
+fn is_primary_margin_area(area: &str) -> bool {
+    matches!(
+        area,
+        "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right"
+    )
+}
+
 struct PageBodyParser {
     spec: PartialPageOverride,
     margin_boxes: Vec<MarginBoxRule>,
-    collect_margin_boxes: bool,
 }
 
 impl<'i> DeclarationParser<'i> for PageBodyParser {
@@ -450,22 +470,24 @@ impl<'i> AtRuleParser<'i> for PageBodyParser {
         _start: &cssparser::ParserState,
         input: &mut Parser<'i>,
     ) -> Result<Self::AtRule, ParseError<Self::Error>> {
+        if !is_primary_margin_area(&area) {
+            while input.next().is_ok() {}
+            return Ok(());
+        }
         let mut parsed = ParsedMarginBox {
-            area,
-            content_parts: Vec::new(),
-            font_size_px: 11.0,
-            color: ColorRgba::BLACK,
+            has_explicit_content: false,
+            rule: MarginBoxRule {
+                area,
+                ..MarginBoxRule::default()
+            },
         };
-        let mut decl_parser = MarginDeclParser { rule: &mut parsed };
+        let mut decl_parser = MarginDeclParser {
+            parsed: &mut parsed,
+        };
         let iter = RuleBodyParser::new(input, &mut decl_parser);
         for _res in iter {}
-        if self.collect_margin_boxes && !parsed.content_parts.is_empty() {
-            self.margin_boxes.push(MarginBoxRule {
-                area: parsed.area,
-                content_parts: parsed.content_parts,
-                font_size_px: parsed.font_size_px,
-                color: parsed.color,
-            });
+        if parsed.has_explicit_content {
+            self.margin_boxes.push(parsed.rule);
         }
         Ok(())
     }
@@ -487,14 +509,12 @@ impl<'i> RuleBodyItemParser<'i, (), ()> for PageBodyParser {
 }
 
 struct ParsedMarginBox {
-    area: String,
-    content_parts: Vec<MarginContentPart>,
-    font_size_px: f32,
-    color: ColorRgba,
+    has_explicit_content: bool,
+    rule: MarginBoxRule,
 }
 
 struct MarginDeclParser<'a> {
-    rule: &'a mut ParsedMarginBox,
+    parsed: &'a mut ParsedMarginBox,
 }
 
 impl<'i, 'a> DeclarationParser<'i> for MarginDeclParser<'a> {
@@ -511,21 +531,64 @@ impl<'i, 'a> DeclarationParser<'i> for MarginDeclParser<'a> {
         let start = input.position();
         if lower == "content" {
             let mut parts = Vec::new();
+            let mut saw_none = false;
+            let mut saw_token = false;
             while let Ok(tok) = input.next() {
                 match tok {
+                    Token::Ident(id)
+                        if id.eq_ignore_ascii_case("none") || id.eq_ignore_ascii_case("normal") =>
+                    {
+                        saw_none = true;
+                        saw_token = true;
+                    }
                     Token::QuotedString(s) => {
+                        saw_token = true;
                         parts.push(MarginContentPart::Literal(s.to_string()));
                     }
                     Token::Function(fname) if fname.eq_ignore_ascii_case("counter") => {
+                        saw_token = true;
                         let _ = input.parse_nested_block(|nested| {
+                            let mut counter_name: Option<String> = None;
+                            let mut counter_style = CounterStyle::Decimal;
                             while let Ok(t) = nested.next() {
                                 if let Token::Ident(id) = t {
-                                    if id.eq_ignore_ascii_case("page") {
-                                        parts.push(MarginContentPart::CounterPage);
-                                    } else if id.eq_ignore_ascii_case("pages") {
-                                        parts.push(MarginContentPart::CounterPages);
+                                    if counter_name.is_none() {
+                                        counter_name = Some(id.to_ascii_lowercase());
+                                    } else {
+                                        counter_style = match id.to_ascii_lowercase().as_str() {
+                                            "lower-roman" => CounterStyle::LowerRoman,
+                                            "upper-roman" => CounterStyle::UpperRoman,
+                                            "lower-alpha" | "lower-latin" => {
+                                                CounterStyle::LowerAlpha
+                                            }
+                                            "upper-alpha" | "upper-latin" => {
+                                                CounterStyle::UpperAlpha
+                                            }
+                                            _ => CounterStyle::Decimal,
+                                        };
                                     }
                                 }
+                            }
+                            match counter_name.as_deref() {
+                                Some("page") => {
+                                    if counter_style == CounterStyle::Decimal {
+                                        parts.push(MarginContentPart::CounterPage);
+                                    } else {
+                                        parts.push(MarginContentPart::CounterPageFormatted(
+                                            counter_style,
+                                        ));
+                                    }
+                                }
+                                Some("pages") => {
+                                    if counter_style == CounterStyle::Decimal {
+                                        parts.push(MarginContentPart::CounterPages);
+                                    } else {
+                                        parts.push(MarginContentPart::CounterPagesFormatted(
+                                            counter_style,
+                                        ));
+                                    }
+                                }
+                                _ => {}
                             }
                             Ok::<_, ParseError<Self::Error>>(())
                         });
@@ -533,27 +596,360 @@ impl<'i, 'a> DeclarationParser<'i> for MarginDeclParser<'a> {
                     _ => {}
                 }
             }
-            self.rule.content_parts = parts;
+            if saw_none {
+                self.parsed.has_explicit_content = true;
+                self.parsed.rule.suppress = true;
+                self.parsed.rule.content_parts.clear();
+            } else if saw_token {
+                self.parsed.has_explicit_content = true;
+                self.parsed.rule.suppress = false;
+                self.parsed.rule.content_parts = parts;
+            }
             return Ok(());
         }
 
         while input.next().is_ok() {}
         let raw = input.slice_from(start).trim();
+        let raw_clean = raw.strip_suffix("!important").unwrap_or(raw).trim();
+        let rule = &mut self.parsed.rule;
         match lower.as_str() {
+            "font-family" => {
+                rule.font_families = parse_font_family_list(raw_clean);
+            }
             "font-size" => {
-                if let Some(px) = parse_css_length_px(raw) {
-                    self.rule.font_size_px = px;
+                if let Some(px) = parse_css_length_px_with_em(raw_clean, 16.0) {
+                    rule.font_size_px = px.max(1.0);
                 }
             }
-            "color" => {
-                if let Some(c) = parse_css_color_simple(raw) {
-                    self.rule.color = c;
+            "font-weight" => {
+                if let Some(w) = parse_font_weight(raw_clean) {
+                    rule.font_weight = w;
                 }
+            }
+            "font-style" => {
+                let l = raw_clean.to_ascii_lowercase();
+                rule.italic = l.starts_with("italic") || l.starts_with("oblique");
+            }
+            "color" => {
+                if let Some(c) = parse_css_color_simple(raw_clean) {
+                    rule.color = c;
+                }
+            }
+            "text-align" => {
+                rule.text_align = match raw_clean.to_ascii_lowercase().as_str() {
+                    "left" | "start" => Some(MarginTextAlign::Left),
+                    "center" => Some(MarginTextAlign::Center),
+                    "right" | "end" => Some(MarginTextAlign::Right),
+                    _ => rule.text_align,
+                };
+            }
+            "vertical-align" => {
+                rule.vertical_align = match raw_clean.to_ascii_lowercase().as_str() {
+                    "top" => MarginVerticalAlign::Top,
+                    "bottom" => MarginVerticalAlign::Bottom,
+                    _ => MarginVerticalAlign::Middle,
+                };
+            }
+            "padding" => parse_padding_shorthand(raw_clean, &mut rule.padding),
+            "padding-top" => {
+                if let Some(v) = parse_css_length_px_with_em(raw_clean, rule.font_size_px) {
+                    rule.padding.top = v.max(0.0);
+                }
+            }
+            "padding-right" => {
+                if let Some(v) = parse_css_length_px_with_em(raw_clean, rule.font_size_px) {
+                    rule.padding.right = v.max(0.0);
+                }
+            }
+            "padding-bottom" => {
+                if let Some(v) = parse_css_length_px_with_em(raw_clean, rule.font_size_px) {
+                    rule.padding.bottom = v.max(0.0);
+                }
+            }
+            "padding-left" => {
+                if let Some(v) = parse_css_length_px_with_em(raw_clean, rule.font_size_px) {
+                    rule.padding.left = v.max(0.0);
+                }
+            }
+            "background-color" | "background" => {
+                if let Some(c) = parse_background_color_from_shorthand(raw_clean) {
+                    rule.bg_color = c;
+                }
+            }
+            "border" => {
+                if let Some((w, c)) = parse_border_shorthand(raw_clean) {
+                    rule.borders = BorderEdges {
+                        top_w: w,
+                        right_w: w,
+                        bottom_w: w,
+                        left_w: w,
+                        top_color: c,
+                        right_color: c,
+                        bottom_color: c,
+                        left_color: c,
+                    };
+                }
+            }
+            "border-top" => {
+                if let Some((w, c)) = parse_border_shorthand(raw_clean) {
+                    rule.borders.top_w = w;
+                    rule.borders.top_color = c;
+                }
+            }
+            "border-right" => {
+                if let Some((w, c)) = parse_border_shorthand(raw_clean) {
+                    rule.borders.right_w = w;
+                    rule.borders.right_color = c;
+                }
+            }
+            "border-bottom" => {
+                if let Some((w, c)) = parse_border_shorthand(raw_clean) {
+                    rule.borders.bottom_w = w;
+                    rule.borders.bottom_color = c;
+                }
+            }
+            "border-left" => {
+                if let Some((w, c)) = parse_border_shorthand(raw_clean) {
+                    rule.borders.left_w = w;
+                    rule.borders.left_color = c;
+                }
+            }
+            "border-width" => {
+                if let Some(w) = parse_css_length_px(raw_clean) {
+                    let w = w.max(0.0);
+                    rule.borders.top_w = w;
+                    rule.borders.right_w = w;
+                    rule.borders.bottom_w = w;
+                    rule.borders.left_w = w;
+                }
+            }
+            "border-color" => {
+                if let Some(c) = parse_css_color_simple(raw_clean) {
+                    rule.borders.top_color = c;
+                    rule.borders.right_color = c;
+                    rule.borders.bottom_color = c;
+                    rule.borders.left_color = c;
+                }
+            }
+            "border-top-width" => {
+                if let Some(w) = parse_css_length_px(raw_clean) {
+                    rule.borders.top_w = w.max(0.0);
+                }
+            }
+            "border-right-width" => {
+                if let Some(w) = parse_css_length_px(raw_clean) {
+                    rule.borders.right_w = w.max(0.0);
+                }
+            }
+            "border-bottom-width" => {
+                if let Some(w) = parse_css_length_px(raw_clean) {
+                    rule.borders.bottom_w = w.max(0.0);
+                }
+            }
+            "border-left-width" => {
+                if let Some(w) = parse_css_length_px(raw_clean) {
+                    rule.borders.left_w = w.max(0.0);
+                }
+            }
+            "border-top-color" => {
+                if let Some(c) = parse_css_color_simple(raw_clean) {
+                    rule.borders.top_color = c;
+                }
+            }
+            "border-right-color" => {
+                if let Some(c) = parse_css_color_simple(raw_clean) {
+                    rule.borders.right_color = c;
+                }
+            }
+            "border-bottom-color" => {
+                if let Some(c) = parse_css_color_simple(raw_clean) {
+                    rule.borders.bottom_color = c;
+                }
+            }
+            "border-left-color" => {
+                if let Some(c) = parse_css_color_simple(raw_clean) {
+                    rule.borders.left_color = c;
+                }
+            }
+            "border-top-style"
+                if matches!(raw_clean.to_ascii_lowercase().as_str(), "none" | "hidden") =>
+            {
+                rule.borders.top_w = 0.0;
+            }
+            "border-right-style"
+                if matches!(raw_clean.to_ascii_lowercase().as_str(), "none" | "hidden") =>
+            {
+                rule.borders.right_w = 0.0;
+            }
+            "border-bottom-style"
+                if matches!(raw_clean.to_ascii_lowercase().as_str(), "none" | "hidden") =>
+            {
+                rule.borders.bottom_w = 0.0;
+            }
+            "border-left-style"
+                if matches!(raw_clean.to_ascii_lowercase().as_str(), "none" | "hidden") =>
+            {
+                rule.borders.left_w = 0.0;
             }
             _ => {}
         }
         Ok(())
     }
+}
+
+fn parse_font_family_list(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|part| {
+            let trimmed = part.trim();
+            trimmed
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+                .or_else(|| {
+                    trimmed
+                        .strip_prefix('\'')
+                        .and_then(|s| s.strip_suffix('\''))
+                })
+                .unwrap_or(trimmed)
+                .trim()
+                .to_string()
+        })
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn parse_font_weight(raw: &str) -> Option<u16> {
+    let lower = raw.trim().to_ascii_lowercase();
+    match lower.as_str() {
+        "normal" => Some(400),
+        "bold" => Some(700),
+        _ => lower
+            .parse::<f32>()
+            .ok()
+            .map(|n| n.clamp(1.0, 1000.0).round() as u16),
+    }
+}
+
+fn parse_css_length_px_with_em(raw: &str, em_base_px: f32) -> Option<f32> {
+    if let Some(px) = parse_css_length_px(raw) {
+        return Some(px);
+    }
+    let s = raw.trim().to_ascii_lowercase();
+    let s = s.trim_end_matches("!important").trim();
+    if let Some(v) = s.strip_suffix("rem") {
+        return v.trim().parse::<f32>().ok().map(|n| n * 16.0);
+    }
+    if let Some(v) = s.strip_suffix("em") {
+        return v.trim().parse::<f32>().ok().map(|n| n * em_base_px);
+    }
+    None
+}
+
+fn parse_padding_shorthand(raw: &str, padding: &mut EdgeInsetsPx) {
+    let vals: Vec<f32> = raw
+        .split_whitespace()
+        .filter_map(parse_css_length_px)
+        .map(|v| v.max(0.0))
+        .collect();
+    match vals.as_slice() {
+        [a] => {
+            padding.top = *a;
+            padding.right = *a;
+            padding.bottom = *a;
+            padding.left = *a;
+        }
+        [v, h] => {
+            padding.top = *v;
+            padding.right = *h;
+            padding.bottom = *v;
+            padding.left = *h;
+        }
+        [t, h, b] => {
+            padding.top = *t;
+            padding.right = *h;
+            padding.bottom = *b;
+            padding.left = *h;
+        }
+        [t, r, b, l] => {
+            padding.top = *t;
+            padding.right = *r;
+            padding.bottom = *b;
+            padding.left = *l;
+        }
+        _ => {}
+    }
+}
+
+fn split_css_top_level_tokens(raw: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut cur = String::new();
+    let mut depth = 0usize;
+    for ch in raw.chars() {
+        match ch {
+            '(' => {
+                depth += 1;
+                cur.push(ch);
+            }
+            ')' => {
+                depth = depth.saturating_sub(1);
+                cur.push(ch);
+            }
+            c if c.is_whitespace() && depth == 0 => {
+                if !cur.is_empty() {
+                    tokens.push(std::mem::take(&mut cur));
+                }
+            }
+            _ => cur.push(ch),
+        }
+    }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
+    tokens
+}
+
+fn parse_background_color_from_shorthand(raw: &str) -> Option<ColorRgba> {
+    if let Some(direct) = parse_css_color_simple(raw) {
+        return Some(direct);
+    }
+    for tok in split_css_top_level_tokens(raw) {
+        if let Some(c) = parse_css_color_simple(&tok) {
+            return Some(c);
+        }
+    }
+    None
+}
+
+fn parse_border_shorthand(raw: &str) -> Option<(f32, ColorRgba)> {
+    let tokens = split_css_top_level_tokens(raw);
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut width: Option<f32> = None;
+    let mut color = ColorRgba::BLACK;
+    let mut is_none = false;
+
+    for tok in tokens {
+        let lower = tok.to_ascii_lowercase();
+        match lower.as_str() {
+            "none" | "hidden" => is_none = true,
+            "thin" => width = Some(1.0),
+            "medium" => width = Some(3.0),
+            "thick" => width = Some(5.0),
+            "solid" | "dashed" | "dotted" | "double" | "groove" | "ridge" | "inset" | "outset" => {}
+            _ => {
+                if let Some(px) = parse_css_length_px(&tok) {
+                    width = Some(px.max(0.0));
+                } else if let Some(c) = parse_css_color_simple(&tok) {
+                    color = c;
+                }
+            }
+        }
+    }
+
+    if is_none {
+        return Some((0.0, ColorRgba::TRANSPARENT));
+    }
+    Some((width.unwrap_or(1.0), color))
 }
 
 impl<'i, 'a> AtRuleParser<'i> for MarginDeclParser<'a> {
