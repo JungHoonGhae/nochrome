@@ -771,8 +771,11 @@ fn decode_utf16_be_lossy(raw: &[u8]) -> Option<String> {
         return None;
     }
     let units = raw
-        .chunks_exact(2)
-        .map(|pair| u16::from_be_bytes([pair[0], pair[1]]));
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .copied()
+        .map(u16::from_be_bytes);
     Some(
         char::decode_utf16(units)
             .map(|r| r.unwrap_or('\u{FFFD}'))
