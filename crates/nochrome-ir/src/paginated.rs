@@ -3,17 +3,25 @@ use std::ops::Range;
 use crate::geometry::{
     Affine2D, BackgroundGradientIr, BorderEdges, BoxShadowIr, ColorRgba, CornerRadii, RectPx,
 };
-use crate::layout::{DocumentMetadataIr, FontBlobRef, InlineLayoutIr, IrNodeId};
+use crate::layout::{
+    BulletShape, DocumentMetadataIr, FontBlobRef, InlineLayoutIr, IrNodeId, RasterImageIr,
+};
 use crate::page::{MarginBoxRule, resolve_margin_boxes_for_page};
 
-/// Collapsed table border grid lines in page-content coordinates.
-#[derive(Debug, Clone)]
-pub struct CollapsedTableGrid {
-    pub h_lines: Vec<(f32, f32, f32)>,
-    pub v_lines: Vec<(f32, f32, f32)>,
-    pub border_x: f32,
-    pub border_y: f32,
+/// Single horizontal or vertical collapsed border segment in page-content coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CollapsedBorderSegment {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
     pub color: ColorRgba,
+}
+
+/// Collapsed table border grid lines in page-content coordinates.
+#[derive(Debug, Clone, Default)]
+pub struct CollapsedTableGrid {
+    pub segments: Vec<CollapsedBorderSegment>,
 }
 
 /// Paint primitive assigned to a specific page.
@@ -36,6 +44,14 @@ pub enum FragmentKind {
     },
     Svg {
         svg_id: usize,
+    },
+    RasterImage {
+        image_id: usize,
+        radii: CornerRadii,
+    },
+    ListBullet {
+        shape: BulletShape,
+        color: ColorRgba,
     },
     CollapsedTableBorders(CollapsedTableGrid),
     PushOpacity {
@@ -92,6 +108,7 @@ pub struct PaginatedDocument {
     pub first_page_margin_boxes: Vec<MarginBoxRule>,
     pub inline_layouts: Vec<InlineLayoutIr>,
     pub svg_sources: Vec<String>,
+    pub raster_images: Vec<RasterImageIr>,
     pub metadata: DocumentMetadataIr,
     pub margin_font_fallback: Option<FontBlobRef>,
     pub diagnostics: PaginationDiagnostics,

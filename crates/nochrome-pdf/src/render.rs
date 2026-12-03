@@ -2,14 +2,13 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use krilla::color::rgb;
-#[cfg(feature = "svg")]
-use krilla::geom::Size;
-use krilla::geom::{Path, PathBuilder, Point, Transform};
+use krilla::geom::{Path, PathBuilder, Point, Size, Transform};
 use krilla::metadata::{DateTime, Metadata};
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
 use krilla::paint::{
-    Fill, FillRule, LinearGradient, Paint, RadialGradient, SpreadMethod, Stop, Stroke,
+    Fill, FillRule, LineCap, LineJoin, LinearGradient, Paint, RadialGradient, SpreadMethod, Stop,
+    Stroke, StrokeDash,
 };
 use krilla::surface::Surface;
 use krilla::text::{GlyphId, KrillaGlyph};
@@ -17,10 +16,11 @@ use krilla::{Document, SerializeSettings};
 #[cfg(feature = "svg")]
 use krilla_svg::{SurfaceExt as _, SvgSettings};
 use nochrome_ir::{
-    Affine2D, BackgroundGradientIr, BorderEdges, BoxShadowIr, CollapsedTableGrid, ColorRgba,
-    CornerRadii, CounterStyle, FontBlobRef, FragmentKind, GradientStopIr, InlineLayoutIr,
-    InternalWarning, InternalWarningCode, MarginBoxRule, MarginContentPart, MarginTextAlign,
-    MarginVerticalAlign, PT_PER_PX, PageSpec, PaginatedDocument, RectPx,
+    Affine2D, BackgroundGradientIr, BorderEdges, BorderStyleKind, BoxShadowIr, BulletShape,
+    CollapsedTableGrid, ColorRgba, CornerRadii, CounterStyle, FontBlobRef, FragmentKind,
+    GradientStopIr, InlineLayoutIr, InternalWarning, InternalWarningCode, MarginBoxRule,
+    MarginContentPart, MarginTextAlign, MarginVerticalAlign, PT_PER_PX, PageSpec,
+    PaginatedDocument, RasterImageIr, RectPx,
 };
 
 use crate::font::{FontCache, shape_margin_text_runs};
@@ -66,10 +66,10 @@ pub(crate) fn render_paginated_to_pdf(
         surface.push_transform(&Transform::from_scale(PT_PER_PX * scale, PT_PER_PX * scale));
 
         let clip_rect = RectPx {
-            x: -2.0,
-            y: -2.0,
-            w: (page_spec.content_width_px / scale) + 4.0,
-            h: (page_spec.content_height_px / scale) + 4.0,
+            x: 0.0,
+            y: 0.0,
+            w: page_spec.content_width_px / scale,
+            h: page_spec.content_height_px / scale,
         };
         if let Some(clip) = build_rect_path(clip_rect) {
             surface.push_clip_path(&clip, &FillRule::NonZero);
@@ -134,6 +134,14 @@ pub(crate) fn render_paginated_to_pdf(
                     if let Some(svg_xml) = doc.svg_sources.get(*svg_id) {
                         draw_inline_svg(&mut surface, svg_xml, frag.rect);
                     }
+                }
+                FragmentKind::RasterImage { image_id, radii } => {
+                    if let Some(raster) = doc.raster_images.get(*image_id) {
+                        draw_raster_image(&mut surface, raster, frag.rect, *radii);
+                    }
+                }
+                FragmentKind::ListBullet { shape, color } => {
+                    draw_list_bullet(&mut surface, frag.rect, *shape, *color);
                 }
                 FragmentKind::CollapsedTableBorders(grid) => {
                     draw_collapsed_table_grid(&mut surface, grid);
@@ -331,8 +339,16 @@ fn draw_box_slice(
     }
 
     if print_background {
+        let opaque_box = bg_color.a >= 0.999
+            || gradients.iter().any(|g| {
+                let stops = match g {
+                    BackgroundGradientIr::Linear { stops, .. }
+                    | BackgroundGradientIr::Radial { stops, .. } => stops,
+                };
+                !stops.is_empty() && stops.iter().all(|s| s.color.a >= 0.999)
+            });
         for shadow in box_shadows.iter().rev().filter(|s| !s.inset) {
-            draw_outer_box_shadow(surface, rect, radii, shadow);
+            draw_outer_box_shadow(surface, rect, radii, shadow, opaque_box);
         }
 
         if bg_color.is_visible()
@@ -363,6 +379,46 @@ fn draw_box_slice(
     let has_radii = !radii.is_zero();
     if has_radii && draw_top && draw_bottom && borders.top_w > 0.0 && borders.top_color.is_visible()
     {
+        if matches!(
+            borders.top_style,
+            BorderStyleKind::Dashed | BorderStyleKind::Dotted
+        ) {
+            let half_w = borders.top_w * 0.5;
+            let center_rect = RectPx {
+                x: rect.x + half_w,
+                y: rect.y + half_w,
+                w: (rect.w - borders.top_w).max(0.0),
+                h: (rect.h - borders.top_w).max(0.0),
+            };
+            let center_radii = CornerRadii {
+                tl: (
+                    (radii.tl.0 - half_w).max(0.0),
+                    (radii.tl.1 - half_w).max(0.0),
+                ),
+                tr: (
+                    (radii.tr.0 - half_w).max(0.0),
+                    (radii.tr.1 - half_w).max(0.0),
+                ),
+                br: (
+                    (radii.br.0 - half_w).max(0.0),
+                    (radii.br.1 - half_w).max(0.0),
+                ),
+                bl: (
+                    (radii.bl.0 - half_w).max(0.0),
+                    (radii.bl.1 - half_w).max(0.0),
+                ),
+            };
+            if let Some(stroke_path) = build_rounded_rect_path(center_rect, center_radii) {
+                stroke_path_styled(
+                    surface,
+                    &stroke_path,
+                    borders.top_w,
+                    borders.top_color,
+                    borders.top_style,
+                );
+            }
+            return;
+        }
         let inner = RectPx {
             x: rect.x + borders.left_w,
             y: rect.y + borders.top_w,
@@ -395,27 +451,29 @@ fn draw_box_slice(
                 rule: FillRule::EvenOdd,
             }));
             surface.draw_path(&ring);
-        }
-        if borders.left_color != borders.top_color
-            && borders.left_w > 0.0
-            && borders.left_color.is_visible()
-        {
-            fill_rect(
-                surface,
-                RectPx {
-                    x: rect.x,
-                    y: rect.y,
-                    w: borders.left_w,
-                    h: rect.h,
-                },
-                borders.left_color,
-            );
+            if borders.left_color != borders.top_color
+                && borders.left_w > 0.0
+                && borders.left_color.is_visible()
+            {
+                surface.push_clip_path(&ring, &FillRule::EvenOdd);
+                fill_rect(
+                    surface,
+                    RectPx {
+                        x: rect.x,
+                        y: rect.y,
+                        w: borders.left_w,
+                        h: rect.h,
+                    },
+                    borders.left_color,
+                );
+                surface.pop();
+            }
         }
         return;
     }
 
     if draw_top && borders.top_w > 0.0 && borders.top_color.is_visible() {
-        fill_rect(
+        draw_straight_border_edge(
             surface,
             RectPx {
                 x: rect.x,
@@ -423,11 +481,14 @@ fn draw_box_slice(
                 w: rect.w,
                 h: borders.top_w,
             },
+            true,
+            borders.top_w,
             borders.top_color,
+            borders.top_style,
         );
     }
     if draw_bottom && borders.bottom_w > 0.0 && borders.bottom_color.is_visible() {
-        fill_rect(
+        draw_straight_border_edge(
             surface,
             RectPx {
                 x: rect.x,
@@ -435,11 +496,14 @@ fn draw_box_slice(
                 w: rect.w,
                 h: borders.bottom_w,
             },
+            true,
+            borders.bottom_w,
             borders.bottom_color,
+            borders.bottom_style,
         );
     }
     if borders.left_w > 0.0 && borders.left_color.is_visible() {
-        fill_rect(
+        draw_straight_border_edge(
             surface,
             RectPx {
                 x: rect.x,
@@ -447,11 +511,14 @@ fn draw_box_slice(
                 w: borders.left_w,
                 h: rect.h,
             },
+            false,
+            borders.left_w,
             borders.left_color,
+            borders.left_style,
         );
     }
     if borders.right_w > 0.0 && borders.right_color.is_visible() {
-        fill_rect(
+        draw_straight_border_edge(
             surface,
             RectPx {
                 x: rect.x + rect.w - borders.right_w,
@@ -459,34 +526,143 @@ fn draw_box_slice(
                 w: borders.right_w,
                 h: rect.h,
             },
+            false,
+            borders.right_w,
             borders.right_color,
+            borders.right_style,
         );
     }
 }
 
-fn draw_collapsed_table_grid(surface: &mut Surface, grid: &CollapsedTableGrid) {
-    for &(y, x0, x1) in &grid.h_lines {
-        fill_rect(
-            surface,
-            RectPx {
-                x: x0,
-                y,
-                w: (x1 - x0).max(0.0),
-                h: grid.border_y,
-            },
-            grid.color,
-        );
+fn stroke_dash_for_style(style: BorderStyleKind, width: f32) -> Option<StrokeDash> {
+    match style {
+        BorderStyleKind::Dashed => Some(StrokeDash {
+            array: vec![(3.0 * width).max(1.0), (2.0 * width).max(1.0)],
+            offset: 0.0,
+        }),
+        BorderStyleKind::Dotted => Some(StrokeDash {
+            array: vec![width.max(1.0), width.max(1.0)],
+            offset: 0.0,
+        }),
+        BorderStyleKind::Solid | BorderStyleKind::None | BorderStyleKind::Hidden => None,
     }
-    for &(x, y0, y1) in &grid.v_lines {
+}
+
+fn stroke_path_styled(
+    surface: &mut Surface,
+    path: &Path,
+    width: f32,
+    color: ColorRgba,
+    style: BorderStyleKind,
+) {
+    if matches!(style, BorderStyleKind::None | BorderStyleKind::Hidden)
+        || width <= 0.0
+        || !color.is_visible()
+    {
+        return;
+    }
+    surface.set_fill(None);
+    surface.set_stroke(Some(Stroke {
+        paint: Paint::from(to_krilla_rgb(color)),
+        width,
+        miter_limit: 4.0,
+        line_cap: LineCap::Butt,
+        line_join: LineJoin::Miter,
+        opacity: to_krilla_opacity(color),
+        dash: stroke_dash_for_style(style, width),
+    }));
+    surface.draw_path(path);
+}
+
+fn draw_straight_border_edge(
+    surface: &mut Surface,
+    edge_rect: RectPx,
+    horizontal: bool,
+    width: f32,
+    color: ColorRgba,
+    style: BorderStyleKind,
+) {
+    match style {
+        BorderStyleKind::None | BorderStyleKind::Hidden => {}
+        BorderStyleKind::Solid => fill_rect(surface, edge_rect, color),
+        BorderStyleKind::Dashed | BorderStyleKind::Dotted => {
+            let mut pb = PathBuilder::new();
+            if horizontal {
+                let y = edge_rect.y + width * 0.5;
+                pb.move_to(edge_rect.x, y);
+                pb.line_to(edge_rect.x + edge_rect.w, y);
+            } else {
+                let x = edge_rect.x + width * 0.5;
+                pb.move_to(x, edge_rect.y);
+                pb.line_to(x, edge_rect.y + edge_rect.h);
+            }
+            if let Some(path) = pb.finish() {
+                stroke_path_styled(surface, &path, width, color, style);
+            }
+        }
+    }
+}
+
+fn draw_list_bullet(surface: &mut Surface, rect: RectPx, shape: BulletShape, color: ColorRgba) {
+    if rect.w <= 0.0 || rect.h <= 0.0 || !color.is_visible() {
+        return;
+    }
+    match shape {
+        BulletShape::Square => fill_rect(surface, rect, color),
+        BulletShape::Disc => {
+            let rx = rect.w * 0.5;
+            let ry = rect.h * 0.5;
+            let radii = CornerRadii {
+                tl: (rx, ry),
+                tr: (rx, ry),
+                br: (rx, ry),
+                bl: (rx, ry),
+            };
+            if let Some(path) = build_rounded_rect_path(rect, radii) {
+                surface.set_stroke(None);
+                surface.set_fill(Some(Fill {
+                    paint: Paint::from(to_krilla_rgb(color)),
+                    opacity: to_krilla_opacity(color),
+                    rule: FillRule::NonZero,
+                }));
+                surface.draw_path(&path);
+            }
+        }
+        BulletShape::Circle => {
+            let sw = (rect.w * 0.2).clamp(0.7, 1.1);
+            let half = sw * 0.5;
+            let inset = RectPx {
+                x: rect.x + half,
+                y: rect.y + half,
+                w: (rect.w - sw).max(0.1),
+                h: (rect.h - sw).max(0.1),
+            };
+            let rx = inset.w * 0.5;
+            let ry = inset.h * 0.5;
+            let radii = CornerRadii {
+                tl: (rx, ry),
+                tr: (rx, ry),
+                br: (rx, ry),
+                bl: (rx, ry),
+            };
+            if let Some(path) = build_rounded_rect_path(inset, radii) {
+                stroke_path_styled(surface, &path, sw, color, BorderStyleKind::Solid);
+            }
+        }
+    }
+}
+
+fn draw_collapsed_table_grid(surface: &mut Surface, grid: &CollapsedTableGrid) {
+    for seg in &grid.segments {
         fill_rect(
             surface,
             RectPx {
-                x,
-                y: y0,
-                w: grid.border_x,
-                h: (y1 - y0).max(0.0),
+                x: seg.x,
+                y: seg.y,
+                w: seg.w,
+                h: seg.h,
             },
-            grid.color,
+            seg.color,
         );
     }
 }
@@ -567,7 +743,7 @@ fn draw_inline_lines(
             }
 
             let start_x = origin_x + run.offset_x;
-            let start_y = origin_y + run.baseline_y;
+            let start_y = (origin_y + run.baseline_y).round();
 
             if let Some(deg) = run.font.skew_deg
                 && deg.abs() > 1e-3
@@ -618,6 +794,44 @@ fn draw_inline_svg(surface: &mut Surface, svg_xml: &str, rect: RectPx) {
 
 #[cfg(not(feature = "svg"))]
 fn draw_inline_svg(_surface: &mut Surface, _svg_xml: &str, _rect: RectPx) {}
+
+fn draw_raster_image(
+    surface: &mut Surface,
+    raster: &RasterImageIr,
+    rect: RectPx,
+    radii: CornerRadii,
+) {
+    if rect.w <= 0.0 || rect.h <= 0.0 || raster.width == 0 || raster.height == 0 {
+        return;
+    }
+    let expected_len = (raster.width as usize)
+        .saturating_mul(raster.height as usize)
+        .saturating_mul(4);
+    if raster.rgba8.len() < expected_len {
+        return;
+    }
+    let Some(size) = Size::from_wh(rect.w, rect.h) else {
+        return;
+    };
+    let clipped = !radii.is_zero()
+        && if let Some(path) = build_rounded_rect_path(rect, radii) {
+            surface.push_clip_path(&path, &FillRule::NonZero);
+            true
+        } else {
+            false
+        };
+    let image = krilla::image::Image::from_rgba8(
+        raster.rgba8.as_ref().clone(),
+        raster.width,
+        raster.height,
+    );
+    surface.push_transform(&Transform::from_translate(rect.x, rect.y));
+    surface.draw_image(image, size);
+    surface.pop();
+    if clipped {
+        surface.pop();
+    }
+}
 
 fn draw_page_margin_boxes(
     surface: &mut Surface,
@@ -1263,18 +1477,18 @@ fn blur_ring_radii(r: CornerRadii, outward_delta: f32) -> CornerRadii {
 }
 
 /// Computes `(delta, per_layer_alpha)` pairs for concentric blur rings using a
-/// normalized Gaussian CDF target and Porter-Duff over-compositing compensation.
+/// Gaussian CDF target and Porter-Duff over-compositing compensation.
 fn compute_blur_ring_schedule(blur: f32, target_alpha: f32) -> Vec<(f32, f32)> {
-    let steps = (blur.ceil() as usize).clamp(6, 20);
+    let steps = (blur.ceil() as usize).clamp(8, 24);
     let sigma = (blur * 0.5).max(1e-4);
+    let half_span = blur * 1.25;
     let mut schedule = Vec::with_capacity(steps);
     let mut cum_alpha = 0.0_f32;
     for i in 0..steps {
         let frac = (i as f32 + 0.5) / (steps as f32);
-        let delta = blur * (1.0 - 2.0 * frac);
+        let delta = half_span * (1.0 - 2.0 * frac);
         let z = -delta / sigma;
-        let cdf_norm = ((gaussian_cdf(z) - 0.02275) / 0.9545).clamp(0.0, 1.0);
-        let target_cum = (target_alpha * cdf_norm).clamp(0.0, 0.999);
+        let target_cum = (target_alpha * gaussian_cdf(z)).clamp(0.0, 0.999);
         let layer_alpha = if target_cum > cum_alpha && (1.0 - cum_alpha) > 1e-5 {
             ((target_cum - cum_alpha) / (1.0 - cum_alpha)).clamp(0.0, 1.0)
         } else {
@@ -1304,11 +1518,12 @@ fn draw_outer_box_shadow(
     rect: RectPx,
     radii: CornerRadii,
     shadow: &BoxShadowIr,
+    opaque_box: bool,
 ) {
     if !shadow.color.is_visible() {
         return;
     }
-    let margin = shadow.blur_radius
+    let margin = shadow.blur_radius * 1.35
         + shadow.spread_radius.abs()
         + shadow.offset_x.abs()
         + shadow.offset_y.abs()
@@ -1319,9 +1534,25 @@ fn draw_outer_box_shadow(
         w: rect.w + margin * 2.0,
         h: rect.h + margin * 2.0,
     };
-    let Some(cutout_clip) =
-        build_rounded_ring_path(outer_bounds, CornerRadii::default(), rect, radii)
-    else {
+    let (cutout_rect, cutout_radii) = if opaque_box && rect.w > 1.0 && rect.h > 1.0 {
+        (
+            RectPx {
+                x: rect.x + 0.5,
+                y: rect.y + 0.5,
+                w: rect.w - 1.0,
+                h: rect.h - 1.0,
+            },
+            adjust_shadow_radii(radii, -0.5),
+        )
+    } else {
+        (rect, radii)
+    };
+    let Some(cutout_clip) = build_rounded_ring_path(
+        outer_bounds,
+        CornerRadii::default(),
+        cutout_rect,
+        cutout_radii,
+    ) else {
         return;
     };
 
@@ -1339,7 +1570,8 @@ fn draw_outer_box_shadow(
             fill_path_rgba(surface, &path, shadow.color, FillRule::NonZero);
         }
     } else {
-        for (delta, layer_alpha) in compute_blur_ring_schedule(shadow.blur_radius, shadow.color.a) {
+        surface.push_opacity(to_krilla_opacity(shadow.color));
+        for (delta, layer_alpha) in compute_blur_ring_schedule(shadow.blur_radius, 1.0) {
             let ring_rect = RectPx {
                 x: base_rect.x - delta,
                 y: base_rect.y - delta,
@@ -1358,6 +1590,7 @@ fn draw_outer_box_shadow(
                 fill_path_rgba(surface, &path, col, FillRule::NonZero);
             }
         }
+        surface.pop();
     }
     surface.pop();
 }
@@ -1402,7 +1635,7 @@ fn draw_inset_box_shadow(
 
     let cover_margin = shadow.offset_x.abs()
         + shadow.offset_y.abs()
-        + shadow.blur_radius
+        + shadow.blur_radius * 1.35
         + shadow.spread_radius.abs()
         + 8.0;
     let outer_cover = RectPx {
@@ -1430,9 +1663,8 @@ fn draw_inset_box_shadow(
             fill_path_rgba(surface, &ring, shadow.color, FillRule::EvenOdd);
         }
     } else {
-        for (inward_delta, layer_alpha) in
-            compute_blur_ring_schedule(shadow.blur_radius, shadow.color.a)
-        {
+        surface.push_opacity(to_krilla_opacity(shadow.color));
+        for (inward_delta, layer_alpha) in compute_blur_ring_schedule(shadow.blur_radius, 1.0) {
             let cutout = RectPx {
                 x: nominal_cutout.x + inward_delta,
                 y: nominal_cutout.y + inward_delta,
@@ -1450,6 +1682,7 @@ fn draw_inset_box_shadow(
                 fill_path_rgba(surface, &ring, col, FillRule::EvenOdd);
             }
         }
+        surface.pop();
     }
     surface.pop();
 }

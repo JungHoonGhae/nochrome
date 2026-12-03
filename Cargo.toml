@@ -54,6 +54,7 @@ taffy = { version = "0.16.0", default-features = false, features = [
     "calc",
     "detailed_layout_info",
 ] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 wuff = "0.2.10"
 
 # PDF stack (isolated behind nochrome-pdf)

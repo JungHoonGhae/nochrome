@@ -6,7 +6,7 @@ use cssparser::{
     RuleBodyItemParser, RuleBodyParser, ToCss as _, Token,
 };
 use nochrome_ir::{
-    BorderEdges, BreakMode, ColorRgba, CounterStyle, EdgeInsetsPx, MarginBoxRule,
+    BorderEdges, BorderStyleKind, BreakMode, ColorRgba, CounterStyle, EdgeInsetsPx, MarginBoxRule,
     MarginContentPart, MarginTextAlign, MarginVerticalAlign, NodeBreakHints, PX_PER_INCH,
     PX_PER_MM, PX_PER_PT, PageBoxSpec, PageRuleSet,
 };
@@ -111,8 +111,13 @@ pub(crate) fn extract_via_cssparser(
         margin_left_px: input.default_margins_px[3],
     };
 
-    let default_page = default_override.apply_to(&base_default, input);
-    let first_page = first_override.map(|ovr| ovr.apply_to(&default_page, input));
+    let mut default_page = default_override.apply_to(&base_default, input);
+    default_page.snap_margins();
+    let first_page = first_override.map(|ovr| {
+        let mut p = ovr.apply_to(&default_page, input);
+        p.snap_margins();
+        p
+    });
 
     ExtractedPagedCss {
         page_rules: PageRuleSet {
@@ -678,39 +683,34 @@ impl<'i, 'a> DeclarationParser<'i> for MarginDeclParser<'a> {
             }
             "border" => {
                 if let Some((w, c)) = parse_border_shorthand(raw_clean) {
-                    rule.borders = BorderEdges {
-                        top_w: w,
-                        right_w: w,
-                        bottom_w: w,
-                        left_w: w,
-                        top_color: c,
-                        right_color: c,
-                        bottom_color: c,
-                        left_color: c,
-                    };
+                    rule.borders = BorderEdges::solid_all(w, c);
                 }
             }
             "border-top" => {
                 if let Some((w, c)) = parse_border_shorthand(raw_clean) {
                     rule.borders.top_w = w;
+                    rule.borders.top_style = BorderStyleKind::Solid;
                     rule.borders.top_color = c;
                 }
             }
             "border-right" => {
                 if let Some((w, c)) = parse_border_shorthand(raw_clean) {
                     rule.borders.right_w = w;
+                    rule.borders.right_style = BorderStyleKind::Solid;
                     rule.borders.right_color = c;
                 }
             }
             "border-bottom" => {
                 if let Some((w, c)) = parse_border_shorthand(raw_clean) {
                     rule.borders.bottom_w = w;
+                    rule.borders.bottom_style = BorderStyleKind::Solid;
                     rule.borders.bottom_color = c;
                 }
             }
             "border-left" => {
                 if let Some((w, c)) = parse_border_shorthand(raw_clean) {
                     rule.borders.left_w = w;
+                    rule.borders.left_style = BorderStyleKind::Solid;
                     rule.borders.left_color = c;
                 }
             }
@@ -721,6 +721,10 @@ impl<'i, 'a> DeclarationParser<'i> for MarginDeclParser<'a> {
                     rule.borders.right_w = w;
                     rule.borders.bottom_w = w;
                     rule.borders.left_w = w;
+                    rule.borders.top_style = BorderStyleKind::Solid;
+                    rule.borders.right_style = BorderStyleKind::Solid;
+                    rule.borders.bottom_style = BorderStyleKind::Solid;
+                    rule.borders.left_style = BorderStyleKind::Solid;
                 }
             }
             "border-color" => {
@@ -734,21 +738,25 @@ impl<'i, 'a> DeclarationParser<'i> for MarginDeclParser<'a> {
             "border-top-width" => {
                 if let Some(w) = parse_css_length_px(raw_clean) {
                     rule.borders.top_w = w.max(0.0);
+                    rule.borders.top_style = BorderStyleKind::Solid;
                 }
             }
             "border-right-width" => {
                 if let Some(w) = parse_css_length_px(raw_clean) {
                     rule.borders.right_w = w.max(0.0);
+                    rule.borders.right_style = BorderStyleKind::Solid;
                 }
             }
             "border-bottom-width" => {
                 if let Some(w) = parse_css_length_px(raw_clean) {
                     rule.borders.bottom_w = w.max(0.0);
+                    rule.borders.bottom_style = BorderStyleKind::Solid;
                 }
             }
             "border-left-width" => {
                 if let Some(w) = parse_css_length_px(raw_clean) {
                     rule.borders.left_w = w.max(0.0);
+                    rule.borders.left_style = BorderStyleKind::Solid;
                 }
             }
             "border-top-color" => {
@@ -775,21 +783,25 @@ impl<'i, 'a> DeclarationParser<'i> for MarginDeclParser<'a> {
                 if matches!(raw_clean.to_ascii_lowercase().as_str(), "none" | "hidden") =>
             {
                 rule.borders.top_w = 0.0;
+                rule.borders.top_style = BorderStyleKind::None;
             }
             "border-right-style"
                 if matches!(raw_clean.to_ascii_lowercase().as_str(), "none" | "hidden") =>
             {
                 rule.borders.right_w = 0.0;
+                rule.borders.right_style = BorderStyleKind::None;
             }
             "border-bottom-style"
                 if matches!(raw_clean.to_ascii_lowercase().as_str(), "none" | "hidden") =>
             {
                 rule.borders.bottom_w = 0.0;
+                rule.borders.bottom_style = BorderStyleKind::None;
             }
             "border-left-style"
                 if matches!(raw_clean.to_ascii_lowercase().as_str(), "none" | "hidden") =>
             {
                 rule.borders.left_w = 0.0;
+                rule.borders.left_style = BorderStyleKind::None;
             }
             _ => {}
         }

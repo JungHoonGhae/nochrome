@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use blitz_dom::node::SpecialElementData;
 use blitz_dom::{Attribute, BaseDocument, CopyStyleGetters, NodeId, QualName, local_name, ns};
@@ -330,10 +330,11 @@ struct TableCalibrationPlan {
     widths: Vec<f32>,
 }
 
-/// Compensates `blitz-dom` double-counting borders in collapsed table cell padding/insets
+/// Compensates `blitz-dom` double-counting borders in collapsed table cell vertical padding
 /// and calibrates `table-layout: auto` column widths so text wrapping and row heights match Chrome.
-pub(crate) fn calibrate_tables(doc: &mut BaseDocument) {
-    let mut compensated_cells = HashSet::new();
+/// Returns a map from cell `NodeId` to subtracted padding `[top, right, bottom, left]`.
+pub(crate) fn calibrate_tables(doc: &mut BaseDocument) -> HashMap<NodeId, [f32; 4]> {
+    let mut compensated_cells: HashMap<NodeId, [f32; 4]> = HashMap::new();
     for _ in 0..2 {
         let pad_changed = compensate_collapsed_cell_padding(doc, &mut compensated_cells);
         let col_changed = calibrate_auto_tables(doc, &compensated_cells);
@@ -344,11 +345,12 @@ pub(crate) fn calibrate_tables(doc: &mut BaseDocument) {
         doc.resolve(0.0);
         doc.set_incremental_layout(true);
     }
+    compensated_cells
 }
 
 fn compensate_collapsed_cell_padding(
     doc: &mut BaseDocument,
-    compensated_cells: &mut HashSet<NodeId>,
+    compensated_cells: &mut HashMap<NodeId, [f32; 4]>,
 ) -> bool {
     let mut table_ids = Vec::new();
     let mut stack = vec![doc.root_node().id];
@@ -380,7 +382,7 @@ fn compensate_collapsed_cell_padding(
         }
 
         for cell in &table.cells {
-            if compensated_cells.contains(&cell.node_id) {
+            if compensated_cells.contains_key(&cell.node_id) {
                 continue;
             }
             let Some(cell_node) = doc.get_node(cell.node_id) else {
@@ -419,7 +421,11 @@ fn compensate_collapsed_cell_padding(
                 || next_bottom.is_some()
                 || next_left.is_some()
             {
-                compensated_cells.insert(cell.node_id);
+                let dt = next_top.map_or(0.0, |v| (cl.padding.top - v).max(0.0));
+                let dr = next_right.map_or(0.0, |v| (cl.padding.right - v).max(0.0));
+                let db = next_bottom.map_or(0.0, |v| (cl.padding.bottom - v).max(0.0));
+                let dl = next_left.map_or(0.0, |v| (cl.padding.left - v).max(0.0));
+                compensated_cells.insert(cell.node_id, [dt, dr, db, dl]);
                 edits.push((cell.node_id, [next_top, next_right, next_bottom, next_left]));
             }
         }
@@ -451,7 +457,10 @@ fn compensate_collapsed_cell_padding(
 /// and calibrates `<colgroup>`/`<col>` pixel widths so column wrapping matches Chrome.
 ///
 /// Returns `true` if any table's column widths were updated and need a re-resolve pass.
-fn calibrate_auto_tables(doc: &mut BaseDocument, compensated_cells: &HashSet<NodeId>) -> bool {
+fn calibrate_auto_tables(
+    doc: &mut BaseDocument,
+    compensated_cells: &HashMap<NodeId, [f32; 4]>,
+) -> bool {
     let mut table_ids = Vec::new();
     let mut stack = vec![doc.root_node().id];
     while let Some(nid) = stack.pop() {
@@ -533,7 +542,7 @@ fn calibrate_auto_tables(doc: &mut BaseDocument, compensated_cells: &HashSet<Nod
 fn compute_table_calibration(
     doc: &BaseDocument,
     table_id: NodeId,
-    compensated_cells: &HashSet<NodeId>,
+    compensated_cells: &HashMap<NodeId, [f32; 4]>,
 ) -> Option<TableCalibrationPlan> {
     let table_node = doc.get_node(table_id)?;
     let el = table_node.element_data()?;
@@ -567,14 +576,30 @@ fn compute_table_calibration(
         .map(|p| (p.end - p.start).max(0.0))
         .collect();
 
-    let table_non_track_w = if collapsed {
-        table_layout.border.left + table_layout.border.right + total_gap_x
+    let lp_px = |lp: taffy::LengthPercentage| -> f32 {
+        if lp.into_raw().tag() == taffy::CompactLength::LENGTH_TAG {
+            lp.into_raw().value()
+        } else {
+            0.0
+        }
+    };
+    let (tbl_bl, tbl_br, table_non_track_w) = if collapsed {
+        let tbl_bl = table_layout.border.left.max(lp_px(table.style.border.left));
+        let tbl_br = table_layout
+            .border
+            .right
+            .max(lp_px(table.style.border.right));
+        (tbl_bl, tbl_br, tbl_bl + tbl_br + total_gap_x)
     } else {
-        table_layout.border.left
-            + table_layout.border.right
-            + table_layout.padding.left
-            + table_layout.padding.right
-            + total_gap_x
+        (
+            0.0,
+            0.0,
+            table_layout.border.left
+                + table_layout.border.right
+                + table_layout.padding.left
+                + table_layout.padding.right
+                + total_gap_x,
+        )
     };
     let current_assignable_w = (table_layout.size.width - table_non_track_w).max(0.0);
 
@@ -692,7 +717,47 @@ fn compute_table_calibration(
         }
     }
 
-    let solved = solve_auto_table_columns(&cols, &spans, max_assignable_w, gap_x, table_width_auto);
+    let collapsed_pct_candidate = if collapsed && cols.iter().all(|c| c.pct.is_some()) {
+        let mut pct_acc = 0.0_f32;
+        let mut norm_pcts = Vec::with_capacity(num_cols);
+        for c in &cols {
+            let p = c.pct.unwrap_or(0.0).max(0.0).min((1.0 - pct_acc).max(0.0));
+            pct_acc += p;
+            norm_pcts.push(p);
+        }
+        if pct_acc > 0.0 {
+            let collapsed_grid_w = (table_layout.size.width - 0.5 * (tbl_bl + tbl_br)).max(0.0);
+            let mut w = Vec::with_capacity(num_cols);
+            let mut prefix = 0.0_f32;
+            for i in 0..num_cols {
+                let col_w = if i + 1 < num_cols {
+                    (norm_pcts[i] * collapsed_grid_w - gap_x).max(cols[i].min_w)
+                } else {
+                    (max_assignable_w - prefix).max(cols[i].min_w)
+                };
+                prefix += col_w;
+                w.push(col_w);
+            }
+            let spans_fit = spans.iter().all(|sp| {
+                let end = (sp.start_col + sp.span).min(num_cols);
+                if sp.start_col >= end {
+                    return true;
+                }
+                let span_w: f32 = w[sp.start_col..end].iter().sum::<f32>()
+                    + gap_x * (end - sp.start_col).saturating_sub(1) as f32;
+                sp.min_w <= span_w + 0.5
+            });
+            ((prefix - max_assignable_w).abs() <= 0.5 && spans_fit).then_some(w)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let solved = collapsed_pct_candidate.unwrap_or_else(|| {
+        solve_auto_table_columns(&cols, &spans, max_assignable_w, gap_x, table_width_auto)
+    });
 
     if solved.len() != current_widths.len() {
         return None;
@@ -702,7 +767,7 @@ fn compute_table_calibration(
     let diff = solved
         .iter()
         .zip(current_widths.iter_mut())
-        .any(|(&s, &mut c)| (s - c).abs() > 0.5);
+        .any(|(&s, &mut c)| (s - c).abs() > 0.1);
 
     if diff {
         Some(TableCalibrationPlan {
@@ -718,29 +783,16 @@ fn measure_cell_spec(
     doc: &BaseDocument,
     cell_id: NodeId,
     collapsed: bool,
-    compensated_cells: &HashSet<NodeId>,
+    compensated_cells: &HashMap<NodeId, [f32; 4]>,
 ) -> (f32, f32, Option<f32>, Option<f32>) {
     let Some(cell_node) = doc.get_node(cell_id) else {
         return (0.0, 0.0, None, None);
     };
     let cl = cell_node.final_layout();
-    let compensated_border_x = if collapsed && compensated_cells.contains(&cell_id) {
-        cell_node
-            .primary_styles()
-            .map(|styles| {
-                let b_style = styles.get_border();
-                let side_w = |w: &style::values::computed::BorderSideWidth,
-                              st: style::values::computed::BorderStyle|
-                 -> f32 {
-                    if st.none_or_hidden() {
-                        0.0
-                    } else {
-                        w.0.to_f32_px()
-                    }
-                };
-                side_w(&b_style.border_left_width, b_style.border_left_style)
-                    + side_w(&b_style.border_right_width, b_style.border_right_style)
-            })
+    let compensated_border_x = if collapsed {
+        compensated_cells
+            .get(&cell_id)
+            .map(|c| c[1] + c[3])
             .unwrap_or(0.0)
     } else {
         0.0

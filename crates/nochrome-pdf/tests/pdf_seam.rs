@@ -216,6 +216,7 @@ fn missing_glyph_gid_zero_triggers_structured_warning_while_emitting_pdf() {
                 block_min_coord: 0.0,
                 block_max_coord: 20.0,
                 span_backgrounds: Vec::new(),
+                inline_boxes: Vec::new(),
                 runs: vec![InlineRunIr {
                     font: FontBlobRef {
                         blob_id: 1,
@@ -248,6 +249,7 @@ fn missing_glyph_gid_zero_triggers_structured_warning_while_emitting_pdf() {
             padding_bottom: 0.0,
         }],
         svg_sources: Vec::new(),
+        raster_images: Vec::new(),
         metadata: DocumentMetadataIr::default(),
         margin_font_fallback: None,
         diagnostics: PaginationDiagnostics::default(),

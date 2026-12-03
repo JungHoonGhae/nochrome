@@ -166,6 +166,23 @@ impl PageBoxSpec {
     pub fn content_height_px(&self) -> f32 {
         (self.height_px - self.margin_top_px - self.margin_bottom_px).max(1.0)
     }
+
+    /// Snaps the page box to match Blink/Chromium `@page` integer CSS-pixel geometry:
+    /// `margin_left_px` / `margin_top_px` round to integer CSS pixels while preserving
+    /// `(width_px - raw_ml - raw_mr).round()` and `(height_px - raw_mt - raw_mb).round()`.
+    #[inline]
+    pub fn snap_margins(&mut self) {
+        let content_w = (self.width_px - self.margin_left_px - self.margin_right_px)
+            .round()
+            .max(1.0);
+        let content_h = (self.height_px - self.margin_top_px - self.margin_bottom_px)
+            .round()
+            .max(1.0);
+        self.margin_top_px = self.margin_top_px.round();
+        self.margin_left_px = self.margin_left_px.round();
+        self.margin_right_px = (self.width_px - self.margin_left_px - content_w).max(0.0);
+        self.margin_bottom_px = (self.height_px - self.margin_top_px - content_h).max(0.0);
+    }
 }
 
 /// Resolved `@page` rule set covering default pages, `@page :first`, and margin boxes.

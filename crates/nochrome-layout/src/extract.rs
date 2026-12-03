@@ -1,12 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use blitz_dom::node::{SpecialElementData, TextLayout};
+use blitz_dom::node::{ListItemLayoutPosition, Marker, SpecialElementData, TextLayout};
 use blitz_dom::{BaseDocument, CopyStyleGetters, Node, NodeData, NodeId, local_name};
 use nochrome_ir::{
-    BorderEdges, ColorRgba, CornerRadii, DocumentMetadataIr, FontBlobRef, InlineLayoutIr,
-    InlineLineIr, InlineRunIr, InlineSpanBgIr, IrNodeId, LayoutDocument, LayoutNode,
-    LayoutNodeKind, NodeBreakHints, NodeVisualEffects, PageRuleSet, ShapedGlyphIr, SharedFontBytes,
-    TableCellContent, TableCellIr, TableLayoutIr, TableRowGroupKind, TableRowIr,
+    BorderEdges, BorderStyleKind, BreakMode, BulletShape, ColorRgba, CornerRadii,
+    DocumentMetadataIr, EdgeInsetsPx, FontBlobRef, InlineLayoutIr, InlineLineIr, InlineRunIr,
+    InlineSpanBgIr, IrNodeId, LayoutDocument, LayoutNode, LayoutNodeKind, ListMarkerIr,
+    ListMarkerKindIr, NodeBreakHints, NodeVisualEffects, PageRuleSet, RasterImageIr, ShapedGlyphIr,
+    SharedFontBytes, TableCellContent, TableCellIr, TableLayoutIr, TableRowGroupKind, TableRowIr,
 };
 use parley::PositionedLayoutItem;
 use parley::fontique::{
@@ -16,7 +18,7 @@ use parley::fontique::{
 use style::computed_values::border_collapse::T as BorderCollapse;
 use style::computed_values::visibility::T as Visibility;
 use style::values::computed::BorderStyle;
-use style::values::specified::box_::DisplayInside;
+use style::values::specified::box_::{DisplayInside, Overflow};
 use taffy::Display;
 
 use crate::color::absolute_to_srgb;
@@ -28,20 +30,24 @@ pub(crate) fn extract_layout_document(
     doc: &BaseDocument,
     mut page_rules: PageRuleSet,
     break_hints: &HashMap<NodeId, NodeBreakHints>,
+    compensated_paddings: &HashMap<NodeId, [f32; 4]>,
     fonts: &FontRegistry,
 ) -> LayoutDocument {
     let mut extractor = Extractor {
         doc,
         break_hints,
+        compensated_paddings,
         nodes: Vec::new(),
         inline_layouts: Vec::new(),
         svg_sources: Vec::new(),
+        raster_images: Vec::new(),
         margin_font_fallback: fonts.fallback_sans_blob(),
+        seen_nodes: HashSet::new(),
     };
 
     let metadata = extract_metadata(doc);
     let root_blitz_id = doc.root_element().id;
-    let root = extractor.extract_node(root_blitz_id, false);
+    let root = extractor.extract_node(root_blitz_id, false, (0.0, 0.0));
 
     resolve_margin_box_fonts(
         &mut page_rules,
@@ -55,6 +61,7 @@ pub(crate) fn extract_layout_document(
         nodes: extractor.nodes,
         inline_layouts: extractor.inline_layouts,
         svg_sources: extractor.svg_sources,
+        raster_images: extractor.raster_images,
         page_rules,
         metadata,
         margin_font_fallback: extractor.margin_font_fallback,
@@ -79,32 +86,22 @@ fn query_font_to_blob_ref(qfont: &QueryFont) -> FontBlobRef {
     }
 }
 
-fn collect_body_font_families(doc: &BaseDocument) -> Vec<String> {
-    let mut stack = vec![doc.root_element().id];
-    while let Some(nid) = stack.pop() {
-        let Some(node) = doc.get_node(nid) else {
-            continue;
-        };
-        if let Some(el) = node.element_data()
-            && el.name.local == local_name!("body")
-            && let Some(styles) = node.primary_styles()
-        {
-            use style::values::computed::font::SingleFontFamily;
-            return styles
-                .get_font()
-                .font_family
-                .families
-                .list
-                .iter()
-                .map(|f| match f {
-                    SingleFontFamily::FamilyName(name) => name.name.to_string(),
-                    SingleFontFamily::Generic(g) => format!("{g:?}").to_ascii_lowercase(),
-                })
-                .collect();
-        }
-        stack.extend(node.children.iter().copied());
-    }
-    Vec::new()
+fn collect_root_font_families(doc: &BaseDocument) -> Vec<String> {
+    let Some(styles) = doc.root_element().primary_styles() else {
+        return Vec::new();
+    };
+    use style::values::computed::font::SingleFontFamily;
+    styles
+        .get_font()
+        .font_family
+        .families
+        .list
+        .iter()
+        .map(|f| match f {
+            SingleFontFamily::FamilyName(name) => name.name.to_string(),
+            SingleFontFamily::Generic(g) => format!("{g:?}").to_ascii_lowercase(),
+        })
+        .collect()
 }
 
 fn resolve_margin_box_fonts(
@@ -116,7 +113,7 @@ fn resolve_margin_box_fonts(
     if page_rules.margin_boxes.is_empty() && page_rules.first_page_margin_boxes.is_empty() {
         return;
     }
-    let body_families = collect_body_font_families(doc);
+    let root_families = collect_root_font_families(doc);
     let mut font_ctx = fonts.clone_font_context();
 
     for rule in page_rules
@@ -148,7 +145,7 @@ fn resolve_margin_box_fonts(
         let requested: &[String] = if !rule.font_families.is_empty() {
             &rule.font_families
         } else {
-            &body_families
+            &root_families
         };
 
         let mut q_families: Vec<QueryFamily<'_>> = requested
@@ -161,7 +158,9 @@ fn resolve_margin_box_fonts(
                 _ => QueryFamily::Named(name.as_str()),
             })
             .collect();
-        q_families.push(QueryFamily::Generic(GenericFamily::SansSerif));
+        if q_families.is_empty() {
+            q_families.push(QueryFamily::Generic(GenericFamily::Serif));
+        }
 
         {
             let mut query = font_ctx.collection.query(&mut font_ctx.source_cache);
@@ -225,10 +224,13 @@ fn extract_metadata(doc: &BaseDocument) -> DocumentMetadataIr {
 struct Extractor<'a> {
     doc: &'a BaseDocument,
     break_hints: &'a HashMap<NodeId, NodeBreakHints>,
+    compensated_paddings: &'a HashMap<NodeId, [f32; 4]>,
     nodes: Vec<LayoutNode>,
     inline_layouts: Vec<InlineLayoutIr>,
     svg_sources: Vec<String>,
+    raster_images: Vec<RasterImageIr>,
     margin_font_fallback: Option<FontBlobRef>,
+    seen_nodes: HashSet<NodeId>,
 }
 
 impl<'a> Extractor<'a> {
@@ -266,7 +268,12 @@ impl<'a> Extractor<'a> {
         IrNodeId(idx)
     }
 
-    fn extract_node(&mut self, node_id: NodeId, in_collapsed_table: bool) -> Option<IrNodeId> {
+    fn extract_node(
+        &mut self,
+        node_id: NodeId,
+        in_collapsed_table: bool,
+        unrounded_delta: (f32, f32),
+    ) -> Option<IrNodeId> {
         let node = self.doc.get_node(node_id)?;
         if !matches!(
             node.data,
@@ -274,14 +281,31 @@ impl<'a> Extractor<'a> {
         ) {
             return None;
         }
-        if self.is_hidden(node) {
+        if self.is_hidden(node) || !self.seen_nodes.insert(node_id) {
             return None;
         }
 
         let layout = *node.final_layout();
-        let (bg_color, borders, radii) = extract_box_visuals(node, in_collapsed_table);
+        let unrounded = *node.unrounded_layout();
+        let mut child_delta = (
+            unrounded_delta.0 + (unrounded.location.x - layout.location.x),
+            unrounded_delta.1 + (unrounded.location.y - layout.location.y),
+        );
+        if self
+            .break_hints
+            .get(&node_id)
+            .is_some_and(|h| h.break_before == Some(BreakMode::Page))
+        {
+            child_delta.1 = 0.0;
+        }
+        let (bg_color, borders, radii) = extract_box_visuals(node, in_collapsed_table, false);
         let effects = extract_visual_effects(node);
         let hints = self.break_hints.get(&node_id).copied().unwrap_or_default();
+        let forced_break_top_margin = if hints.break_before == Some(BreakMode::Page) {
+            resolve_forced_break_top_margin(self.doc, node_id)
+        } else {
+            0.0
+        };
 
         // 1. Inline <svg>
         if node
@@ -302,7 +326,47 @@ impl<'a> Extractor<'a> {
                 radii,
                 effects,
                 break_hints: hints,
+                forced_break_top_margin,
+                list_marker: None,
                 kind: LayoutNodeKind::Svg { svg_id },
+            }));
+        }
+
+        // 1b. Raster <img>
+        if let Some(el) = node.element_data()
+            && let Some(raster) = el.raster_image_data()
+            && raster.width > 0
+            && raster.height > 0
+        {
+            let image_id = self.raster_images.len();
+            self.raster_images.push(RasterImageIr {
+                width: raster.width,
+                height: raster.height,
+                rgba8: Arc::new(raster.data.data().to_vec()),
+            });
+            let content_inset = EdgeInsetsPx {
+                top: layout.border.top + layout.padding.top,
+                right: layout.border.right + layout.padding.right,
+                bottom: layout.border.bottom + layout.padding.bottom,
+                left: layout.border.left + layout.padding.left,
+            };
+            return Some(self.alloc_node(LayoutNode {
+                id: IrNodeId(0),
+                location_x: layout.location.x,
+                location_y: layout.location.y,
+                width: layout.size.width,
+                height: layout.size.height,
+                bg_color,
+                borders,
+                radii,
+                effects,
+                break_hints: hints,
+                forced_break_top_margin,
+                list_marker: None,
+                kind: LayoutNodeKind::RasterImage {
+                    image_id,
+                    content_inset,
+                },
             }));
         }
 
@@ -356,7 +420,12 @@ impl<'a> Extractor<'a> {
                             .rows
                             .positions
                             .iter()
-                            .map(|l| (l.start, l.end))
+                            .map(|l| {
+                                let h = (l.end - l.start).max(0.0);
+                                let h_64 = (h * 64.0).floor() / 64.0;
+                                let eff_h = if h_64 > 0.0 { h_64 } else { h };
+                                (l.start, l.start + eff_h)
+                            })
                             .collect(),
                         col_tracks: grid
                             .columns
@@ -367,6 +436,7 @@ impl<'a> Extractor<'a> {
                         collapsed,
                         border_x: if collapsed { gap.width } else { 0.0 },
                         border_y: if collapsed { gap.height } else { 0.0 },
+                        unrounded_y_delta: child_delta.1,
                         collapse_border_color,
                         outer_hidden_top,
                         outer_hidden_bottom,
@@ -393,20 +463,32 @@ impl<'a> Extractor<'a> {
                                 let row_bg = bg_for_node(self.doc, r.node_id)
                                     .or_else(|| r.group.and_then(|g| bg_for_node(self.doc, g)))
                                     .unwrap_or(ColorRgba::TRANSPARENT);
+                                let row_borders = self
+                                    .doc
+                                    .get_node(r.node_id)
+                                    .map(|rn| extract_box_visuals(rn, !collapsed, collapsed).1)
+                                    .unwrap_or(BorderEdges::ZERO);
                                 TableRowIr {
                                     node_id: IrNodeId(r.node_id.as_u64() as usize),
                                     group: group_kind,
                                     row_bg,
+                                    borders: row_borders,
                                 }
                             })
                             .collect(),
-                        raw_cells: table.cells.iter().map(|c| (c.row, c.node_id)).collect(),
+                        raw_cells: table
+                            .cells
+                            .iter()
+                            .map(|c| (c.row, c.column, c.node_id))
+                            .collect(),
                     }
                 })
             };
             if let Some(raw_table) = extracted {
+                let table_collapsed = raw_table.collapsed;
                 let table_ir = self.extract_table(raw_table);
-                let (table_bg, table_borders, table_radii) = extract_box_visuals(node, false);
+                let (table_bg, table_borders, table_radii) =
+                    extract_box_visuals(node, false, table_collapsed);
                 return Some(self.alloc_node(LayoutNode {
                     id: IrNodeId(0),
                     location_x: layout.location.x,
@@ -418,6 +500,8 @@ impl<'a> Extractor<'a> {
                     radii: table_radii,
                     effects,
                     break_hints: hints,
+                    forced_break_top_margin,
+                    list_marker: None,
                     kind: LayoutNodeKind::Table(table_ir),
                 }));
             }
@@ -428,7 +512,23 @@ impl<'a> Extractor<'a> {
             && let Some(el) = node.element_data()
             && let Some(text_layout) = el.inline_layout_data.as_deref()
         {
-            let inline_id = self.extract_inline_layout(node_id, &layout, text_layout);
+            let inline_id = self.extract_inline_layout(
+                node_id,
+                &unrounded,
+                text_layout,
+                in_collapsed_table,
+                child_delta,
+            );
+            let baseline_y = self
+                .first_baseline_in_inline(inline_id)
+                .unwrap_or(unrounded.border.top + unrounded.padding.top + child_delta.1);
+            let list_marker = self.extract_list_marker(
+                node_id,
+                node,
+                baseline_y,
+                in_collapsed_table,
+                child_delta.0,
+            );
             return Some(self.alloc_node(LayoutNode {
                 id: IrNodeId(0),
                 location_x: layout.location.x,
@@ -440,16 +540,15 @@ impl<'a> Extractor<'a> {
                 radii,
                 effects,
                 break_hints: hints,
+                forced_break_top_margin,
+                list_marker,
                 kind: LayoutNodeKind::InlineRoot { inline_id },
             }));
         }
 
         // 4. Container (`Block` vs `Flex`/`Grid`)
         let paints_own_box = !node.is_inline_with_only_block_children();
-        let is_flex_or_grid = node.primary_styles().is_some_and(|s| {
-            let d = s.clone_display().inside();
-            matches!(d, DisplayInside::Flex | DisplayInside::Grid)
-        });
+        let is_flex_or_grid = is_flex_or_grid_node(node);
         let raw_children: Vec<NodeId> = node
             .layout_children
             .borrow()
@@ -459,10 +558,17 @@ impl<'a> Extractor<'a> {
 
         let mut children = Vec::with_capacity(raw_children.len());
         for cid in raw_children {
-            if let Some(child_ir) = self.extract_node(cid, in_collapsed_table) {
+            if let Some(child_ir) = self.extract_node(cid, in_collapsed_table, child_delta) {
                 children.push(child_ir);
             }
         }
+
+        let baseline_y = children
+            .iter()
+            .find_map(|&cid| self.first_baseline_in_subtree(cid))
+            .unwrap_or(unrounded.border.top + unrounded.padding.top + child_delta.1);
+        let list_marker =
+            self.extract_list_marker(node_id, node, baseline_y, in_collapsed_table, child_delta.0);
 
         let kind = if is_flex_or_grid {
             LayoutNodeKind::FlexOrGrid {
@@ -487,8 +593,88 @@ impl<'a> Extractor<'a> {
             radii,
             effects,
             break_hints: hints,
+            forced_break_top_margin,
+            list_marker,
             kind,
         }))
+    }
+
+    fn first_baseline_in_inline(&self, inline_id: usize) -> Option<f32> {
+        let inline = self.inline_layouts.get(inline_id)?;
+        let line = inline.lines.first()?;
+        let run = line.runs.first()?;
+        Some(inline.text_offset_y + run.baseline_y)
+    }
+
+    fn first_baseline_in_subtree(&self, node_ir_id: IrNodeId) -> Option<f32> {
+        let node = self.nodes.get(node_ir_id.0)?;
+        let rel_baseline = match &node.kind {
+            LayoutNodeKind::InlineRoot { inline_id } => {
+                self.first_baseline_in_inline(*inline_id)?
+            }
+            LayoutNodeKind::Block { children, .. }
+            | LayoutNodeKind::FlexOrGrid { children, .. } => children
+                .iter()
+                .find_map(|&cid| self.first_baseline_in_subtree(cid))?,
+            LayoutNodeKind::Svg { .. }
+            | LayoutNodeKind::RasterImage { .. }
+            | LayoutNodeKind::Table(_) => return None,
+        };
+        Some(node.location_y + rel_baseline)
+    }
+
+    fn extract_list_marker(
+        &mut self,
+        node_id: NodeId,
+        node: &Node,
+        baseline_y: f32,
+        in_collapsed_table: bool,
+        subpixel_offset_x: f32,
+    ) -> Option<ListMarkerIr> {
+        let el = node.element_data()?;
+        let list_data = el.list_item_data.as_deref()?;
+        if !matches!(list_data.position, ListItemLayoutPosition::Outside(_)) {
+            return None;
+        }
+        let styles = node.primary_styles()?;
+        let color = absolute_to_srgb(styles.clone_color());
+        if !color.is_visible() {
+            return None;
+        }
+        let font_size_px = styles.get_font().font_size.computed_size().px().max(1.0);
+
+        let kind = match (&list_data.marker, &list_data.position) {
+            (Marker::Char(ch), _) => {
+                let shape = match ch {
+                    '◦' => BulletShape::Circle,
+                    '▪' | '□' => BulletShape::Square,
+                    _ => BulletShape::Disc,
+                };
+                ListMarkerKindIr::Bullet(shape)
+            }
+            (Marker::String(text), ListItemLayoutPosition::Outside(parley_layout)) => {
+                let inline_id = self.extract_parley_layout(
+                    node_id,
+                    parley_layout,
+                    text.as_str(),
+                    subpixel_offset_x,
+                    0.0,
+                    0.0,
+                    in_collapsed_table,
+                    (subpixel_offset_x, 0.0),
+                );
+                let width = parley_layout.full_width().max(parley_layout.width());
+                ListMarkerKindIr::Text { inline_id, width }
+            }
+            (Marker::String(_), ListItemLayoutPosition::Inside) => return None,
+        };
+
+        Some(ListMarkerIr {
+            kind,
+            color,
+            font_size_px,
+            baseline_y,
+        })
     }
 
     fn extract_inline_layout(
@@ -496,25 +682,76 @@ impl<'a> Extractor<'a> {
         node_id: NodeId,
         layout: &taffy::Layout,
         text_layout: &TextLayout,
+        in_collapsed_table: bool,
+        unrounded_delta: (f32, f32),
     ) -> usize {
         let pt = layout.border.top + layout.padding.top;
         let pl = layout.border.left + layout.padding.left;
         let pb = layout.border.bottom + layout.padding.bottom;
-        let text_offset_x = pl + text_layout.content_box_subpixel_offset.x;
-        let text_offset_y =
-            pt + text_layout.content_box_subpixel_offset.y + text_layout.block_offset;
+        let text_offset_x = unrounded_delta.0 + pl + text_layout.content_box_subpixel_offset.x;
+        let text_offset_y = unrounded_delta.1
+            + pt
+            + text_layout.content_box_subpixel_offset.y
+            + text_layout.block_offset;
 
-        let full_text = &text_layout.text;
+        self.extract_parley_layout(
+            node_id,
+            &text_layout.layout,
+            &text_layout.text,
+            text_offset_x,
+            text_offset_y,
+            pb,
+            in_collapsed_table,
+            unrounded_delta,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn extract_parley_layout(
+        &mut self,
+        node_id: NodeId,
+        parley_layout: &parley::Layout<blitz_dom::node::TextBrush>,
+        full_text: &str,
+        text_offset_x: f32,
+        text_offset_y: f32,
+        padding_bottom: f32,
+        in_collapsed_table: bool,
+        unrounded_delta: (f32, f32),
+    ) -> usize {
         let mut lines = Vec::new();
+        let mut unquantized_line_y = 0.0_f32;
 
-        for line in text_layout.layout.lines() {
+        for line in parley_layout.lines() {
             let m = line.metrics();
+            // Recover subpixel line progression when Parley quantizes line tops locally,
+            // while resyncing if a float clearance jump occurred (> 1.25px divergence).
+            if (m.block_min_coord - unquantized_line_y).abs() > 1.25 {
+                unquantized_line_y = m.block_min_coord;
+            }
+            let line_y_shift = unquantized_line_y - m.block_min_coord;
+            let shifted_min_coord = unquantized_line_y;
+            let shifted_max_coord = if m.line_height.is_finite() && m.line_height > 0.0 {
+                unquantized_line_y + m.line_height
+            } else {
+                m.block_max_coord + line_y_shift
+            };
             let mut span_backgrounds = Vec::new();
             let mut runs = Vec::new();
+            let mut inline_boxes = Vec::new();
 
             for item in line.items() {
-                let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
-                    continue;
+                let glyph_run = match item {
+                    PositionedLayoutItem::InlineBox(ibox) => {
+                        if let Some(child_ir) = self.extract_node(
+                            NodeId::from_u64(ibox.id),
+                            in_collapsed_table,
+                            unrounded_delta,
+                        ) {
+                            inline_boxes.push(child_ir);
+                        }
+                        continue;
+                    }
+                    PositionedLayoutItem::GlyphRun(glyph_run) => glyph_run,
                 };
                 let span_id = glyph_run.style().brush.id;
                 if span_id != node_id
@@ -532,7 +769,7 @@ impl<'a> Extractor<'a> {
                         let fm = glyph_run.run().font_metrics();
                         span_backgrounds.push(InlineSpanBgIr {
                             x: glyph_run.offset(),
-                            y: glyph_run.baseline() - fm.ascent,
+                            y: glyph_run.baseline() - fm.ascent + line_y_shift,
                             w: glyph_run.advance(),
                             h: fm.ascent + fm.descent,
                             color: bg,
@@ -635,7 +872,7 @@ impl<'a> Extractor<'a> {
                     font_size,
                     color: text_color,
                     offset_x: glyph_run.offset(),
-                    baseline_y: glyph_run.baseline(),
+                    baseline_y: glyph_run.baseline() + line_y_shift,
                     advance: glyph_run.advance(),
                     text: run_text.to_string(),
                     glyphs,
@@ -643,11 +880,20 @@ impl<'a> Extractor<'a> {
             }
 
             lines.push(InlineLineIr {
-                block_min_coord: m.block_min_coord,
-                block_max_coord: m.block_max_coord,
+                block_min_coord: shifted_min_coord,
+                block_max_coord: shifted_max_coord,
                 span_backgrounds,
                 runs,
+                inline_boxes,
             });
+            if m.line_height.is_finite() && m.line_height > 0.0 {
+                let step_64 = (m.line_height * 64.0).floor() / 64.0;
+                unquantized_line_y += if step_64 > 0.0 {
+                    step_64
+                } else {
+                    m.line_height
+                };
+            }
         }
 
         let inline_id = self.inline_layouts.len();
@@ -655,20 +901,56 @@ impl<'a> Extractor<'a> {
             lines,
             text_offset_x,
             text_offset_y,
-            padding_bottom: pb,
+            padding_bottom,
         });
         inline_id
     }
 
     fn extract_table(&mut self, raw: ExtractedRawTable) -> TableLayoutIr {
+        let num_rows = raw.rows.len().max(raw.row_tracks.len());
+        let num_cols = raw.col_tracks.len();
         let mut cells = Vec::with_capacity(raw.raw_cells.len());
-        for (row_index, cell_id) in raw.raw_cells {
+        for (row_index, col_start, cell_id) in raw.raw_cells {
             let Some(cell_node) = self.doc.get_node(cell_id) else {
                 continue;
             };
-            let cl = *cell_node.final_layout();
-            let (bg_color, borders, radii) = extract_box_visuals(cell_node, raw.collapsed);
+            let mut cl = *cell_node.final_layout();
+            let u = cell_node.unrounded_layout();
+            cl.location.y = u.location.y;
+            let h_64 = (u.size.height * 64.0).floor() / 64.0;
+            cl.size.height = if h_64 > 0.0 { h_64 } else { u.size.height };
+            cl.padding = u.padding;
+            cl.border = u.border;
+            if raw.collapsed {
+                cl.location.x = u.location.x;
+                cl.size.width = u.size.width;
+            }
+            let (col_span, row_span) = cell_node
+                .element_data()
+                .map(|el| {
+                    let cs = el
+                        .attr(local_name!("colspan"))
+                        .and_then(|v| v.parse::<u16>().ok())
+                        .unwrap_or(1)
+                        .max(1);
+                    let rs = el
+                        .attr(local_name!("rowspan"))
+                        .and_then(|v| v.parse::<u16>().ok())
+                        .unwrap_or(1)
+                        .max(1);
+                    (cs, rs)
+                })
+                .unwrap_or((1, 1));
+            let col_span = col_span.min((num_cols as u16).saturating_sub(col_start).max(1));
+            let row_span = row_span.min((num_rows as u16).saturating_sub(row_index).max(1));
+
+            let (bg_color, borders, radii) = extract_box_visuals(cell_node, false, raw.collapsed);
             let cell_effects = extract_visual_effects(cell_node);
+            let comp = self
+                .compensated_paddings
+                .get(&cell_id)
+                .copied()
+                .unwrap_or([0.0; 4]);
 
             let (content, content_offset_x, content_offset_y) = if cell_node.flags.is_inline_root()
                 && let Some(el) = cell_node.element_data()
@@ -676,10 +958,18 @@ impl<'a> Extractor<'a> {
             {
                 let pt = cl.border.top + cl.padding.top;
                 let pl = cl.border.left + cl.padding.left;
-                let offset_x = pl + text_layout.content_box_subpixel_offset.x;
-                let offset_y =
-                    pt + text_layout.content_box_subpixel_offset.y + text_layout.block_offset;
-                let inline_id = self.extract_inline_layout(cell_id, &cl, text_layout);
+                let offset_x = pl + comp[3] + text_layout.content_box_subpixel_offset.x;
+                let offset_y = pt
+                    + comp[0]
+                    + text_layout.content_box_subpixel_offset.y
+                    + text_layout.block_offset;
+                let inline_id = self.extract_inline_layout(
+                    cell_id,
+                    &cl,
+                    text_layout,
+                    raw.collapsed,
+                    (0.0, 0.0),
+                );
                 (TableCellContent::Inline(inline_id), offset_x, offset_y)
             } else {
                 let raw_children: Vec<NodeId> = cell_node
@@ -690,11 +980,11 @@ impl<'a> Extractor<'a> {
                     .unwrap_or_default();
                 let mut children = Vec::with_capacity(raw_children.len());
                 for cid in raw_children {
-                    if let Some(child_ir) = self.extract_node(cid, raw.collapsed) {
+                    if let Some(child_ir) = self.extract_node(cid, raw.collapsed, (0.0, 0.0)) {
                         children.push(child_ir);
                     }
                 }
-                (TableCellContent::Blocks(children), 0.0, 0.0)
+                (TableCellContent::Blocks(children), comp[3], comp[0])
             };
 
             // Allocate placeholder LayoutNode entry so every cell has a valid IrNodeId
@@ -709,6 +999,8 @@ impl<'a> Extractor<'a> {
                 radii,
                 effects: NodeVisualEffects::default(),
                 break_hints: NodeBreakHints::default(),
+                forced_break_top_margin: 0.0,
+                list_marker: None,
                 kind: LayoutNodeKind::Block {
                     children: Vec::new(),
                     paints_own_box: true,
@@ -718,6 +1010,9 @@ impl<'a> Extractor<'a> {
             cells.push(TableCellIr {
                 node_id: ir_cell_id,
                 row_index,
+                col_start,
+                col_span,
+                row_span,
                 x: cl.location.x,
                 y: cl.location.y,
                 width: cl.size.width,
@@ -732,12 +1027,67 @@ impl<'a> Extractor<'a> {
             });
         }
 
+        let mut row_tracks: Vec<(f32, f32)> = raw
+            .row_tracks
+            .iter()
+            .map(|&(s, e)| {
+                if raw.collapsed {
+                    (s, e)
+                } else {
+                    (s.round(), e.round())
+                }
+            })
+            .collect();
+        let mut row_seen = vec![false; row_tracks.len()];
+        for c in &cells {
+            let r = c.row_index as usize;
+            if r < row_tracks.len() && c.row_span == 1 {
+                let y0 = c.y;
+                let y1 = c.y + c.height;
+                if !row_seen[r] {
+                    row_tracks[r] = (y0, y1);
+                    row_seen[r] = true;
+                } else {
+                    row_tracks[r].0 = row_tracks[r].0.min(y0);
+                    row_tracks[r].1 = row_tracks[r].1.max(y1);
+                }
+            }
+        }
+
+        let mut col_tracks: Vec<(f32, f32)> = raw
+            .col_tracks
+            .iter()
+            .map(|&(s, e)| {
+                if raw.collapsed {
+                    (s, e)
+                } else {
+                    (s.round(), e.round())
+                }
+            })
+            .collect();
+        let mut col_seen = vec![false; col_tracks.len()];
+        for c in &cells {
+            let cs = c.col_start as usize;
+            if cs < col_tracks.len() && c.col_span == 1 {
+                let x0 = c.x;
+                let x1 = c.x + c.width;
+                if !col_seen[cs] {
+                    col_tracks[cs] = (x0, x1);
+                    col_seen[cs] = true;
+                } else {
+                    col_tracks[cs].0 = col_tracks[cs].0.min(x0);
+                    col_tracks[cs].1 = col_tracks[cs].1.max(x1);
+                }
+            }
+        }
+
         TableLayoutIr {
-            row_tracks: raw.row_tracks,
-            col_tracks: raw.col_tracks,
+            row_tracks,
+            col_tracks,
             collapsed: raw.collapsed,
             border_x: raw.border_x,
             border_y: raw.border_y,
+            unrounded_y_delta: raw.unrounded_y_delta,
             collapse_border_color: raw.collapse_border_color,
             outer_hidden_top: raw.outer_hidden_top,
             outer_hidden_bottom: raw.outer_hidden_bottom,
@@ -755,13 +1105,14 @@ struct ExtractedRawTable {
     collapsed: bool,
     border_x: f32,
     border_y: f32,
+    unrounded_y_delta: f32,
     collapse_border_color: ColorRgba,
     outer_hidden_top: bool,
     outer_hidden_bottom: bool,
     outer_hidden_left: bool,
     outer_hidden_right: bool,
     rows: Vec<TableRowIr>,
-    raw_cells: Vec<(u16, NodeId)>,
+    raw_cells: Vec<(u16, u16, NodeId)>,
 }
 
 fn sanitize_finite(v: f32) -> f32 {
@@ -782,6 +1133,7 @@ fn bg_for_node(doc: &BaseDocument, nid: NodeId) -> Option<ColorRgba> {
 fn extract_box_visuals(
     node: &Node,
     skip_own_borders: bool,
+    use_stylo_border_widths: bool,
 ) -> (ColorRgba, BorderEdges, CornerRadii) {
     let Some(styles) = node.primary_styles() else {
         return (
@@ -804,6 +1156,25 @@ fn extract_box_visuals(
     let borders = if skip_own_borders {
         BorderEdges::ZERO
     } else {
+        let map_style = |st: BorderStyle| -> BorderStyleKind {
+            match st {
+                BorderStyle::None => BorderStyleKind::None,
+                BorderStyle::Hidden => BorderStyleKind::Hidden,
+                BorderStyle::Dashed => BorderStyleKind::Dashed,
+                BorderStyle::Dotted => BorderStyleKind::Dotted,
+                _ => BorderStyleKind::Solid,
+            }
+        };
+        let side_w =
+            |st: BorderStyle, layout_w: f32, stylo_w: &style::values::computed::BorderSideWidth| {
+                if st.none_or_hidden() {
+                    0.0
+                } else if use_stylo_border_widths {
+                    stylo_w.0.to_f32_px()
+                } else {
+                    layout_w
+                }
+            };
         let side_color = |c: &style::values::computed::Color, st: BorderStyle| {
             if st.none_or_hidden() {
                 ColorRgba::TRANSPARENT
@@ -812,26 +1183,30 @@ fn extract_box_visuals(
             }
         };
         BorderEdges {
-            top_w: if b_style.border_top_style.none_or_hidden() {
-                0.0
-            } else {
-                layout.border.top
-            },
-            right_w: if b_style.border_right_style.none_or_hidden() {
-                0.0
-            } else {
-                layout.border.right
-            },
-            bottom_w: if b_style.border_bottom_style.none_or_hidden() {
-                0.0
-            } else {
-                layout.border.bottom
-            },
-            left_w: if b_style.border_left_style.none_or_hidden() {
-                0.0
-            } else {
-                layout.border.left
-            },
+            top_w: side_w(
+                b_style.border_top_style,
+                layout.border.top,
+                &b_style.border_top_width,
+            ),
+            right_w: side_w(
+                b_style.border_right_style,
+                layout.border.right,
+                &b_style.border_right_width,
+            ),
+            bottom_w: side_w(
+                b_style.border_bottom_style,
+                layout.border.bottom,
+                &b_style.border_bottom_width,
+            ),
+            left_w: side_w(
+                b_style.border_left_style,
+                layout.border.left,
+                &b_style.border_left_width,
+            ),
+            top_style: map_style(b_style.border_top_style),
+            right_style: map_style(b_style.border_right_style),
+            bottom_style: map_style(b_style.border_bottom_style),
+            left_style: map_style(b_style.border_left_style),
             top_color: side_color(&b_style.border_top_color, b_style.border_top_style),
             right_color: side_color(&b_style.border_right_color, b_style.border_right_style),
             bottom_color: side_color(&b_style.border_bottom_color, b_style.border_bottom_style),
@@ -869,4 +1244,53 @@ fn extract_box_visuals(
     }
 
     (bg, borders, radii)
+}
+
+fn is_flex_or_grid_node(node: &blitz_dom::Node) -> bool {
+    node.primary_styles().is_some_and(|s| {
+        let d = s.clone_display().inside();
+        matches!(d, DisplayInside::Flex | DisplayInside::Grid)
+    })
+}
+
+fn resolve_forced_break_top_margin(doc: &BaseDocument, node_id: NodeId) -> f32 {
+    let mut max_pos = 0.0_f32;
+    let mut min_neg = 0.0_f32;
+    let mut cur_id = Some(node_id);
+    for _ in 0..16 {
+        let Some(id) = cur_id else {
+            break;
+        };
+        let Some(node) = doc.get_node(id) else {
+            break;
+        };
+        let layout = node.final_layout();
+        let m_top = layout.margin.top;
+        if m_top > 0.0 {
+            max_pos = max_pos.max(m_top);
+        } else if m_top < 0.0 {
+            min_neg = min_neg.min(m_top);
+        }
+        if layout.border.top > 0.0
+            || layout.padding.top > 0.0
+            || is_flex_or_grid_node(node)
+            || node.flags.is_table_root()
+            || node.flags.is_inline_root()
+            || node.primary_styles().is_some_and(|s| {
+                let b = s.get_box();
+                !matches!(b.overflow_x, Overflow::Visible)
+                    || !matches!(b.overflow_y, Overflow::Visible)
+            })
+        {
+            break;
+        }
+        cur_id = node.layout_children.borrow().as_ref().and_then(|children| {
+            children.iter().copied().find(|&cid| {
+                doc.get_node(cid).is_some_and(|cn| {
+                    matches!(cn.data, NodeData::Element(_) | NodeData::AnonymousBlock(_))
+                })
+            })
+        });
+    }
+    (max_pos + min_neg).max(0.0)
 }

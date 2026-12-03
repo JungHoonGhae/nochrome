@@ -26,6 +26,7 @@ cssparser = { workspace = true }
 parley = { workspace = true }
 parlance = { workspace = true }
 taffy = { workspace = true }
+image = { workspace = true }
 wuff = { workspace = true }
 url = { workspace = true }
 thiserror = { workspace = true }
