@@ -1,0 +1,139 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag override (defaults to ref name)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            musl: true
+            cc_env: CC_x86_64_unknown_linux_musl
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+            musl: true
+            cc_env: CC_aarch64_unknown_linux_musl
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            musl: false
+            cc_env: ''
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install musl toolchain
+        if: matrix.musl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools binutils
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Build static musl binary
+        if: matrix.musl
+        shell: bash
+        run: |
+          set -euo pipefail
+          export "${{ matrix.cc_env }}=musl-gcc"
+          export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--gc-sections"
+          cargo build --profile tiny --target "${{ matrix.target }}" -p nochrome-cli --bin nochrome
+          BIN="target/${{ matrix.target }}/tiny/nochrome"
+          if readelf -d "${BIN}" | grep -q "(NEEDED)"; then
+            echo "ERROR: dynamic shared library dependencies detected in ${BIN}"
+            readelf -d "${BIN}"
+            exit 1
+          fi
+          if strings "${BIN}" | grep -q "libfontconfig"; then
+            echo "ERROR: unexpected libfontconfig reference in ${BIN}"
+            exit 1
+          fi
+          ls -lh "${BIN}"
+
+      - name: Build macOS binary
+        if: ${{ !matrix.musl }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --profile tiny --target "${{ matrix.target }}" -p nochrome-cli --bin nochrome
+          ls -lh "target/${{ matrix.target }}/tiny/nochrome"
+
+      - name: Package release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          RAW_TAG="${{ inputs.tag || github.ref_name }}"
+          TAG="${RAW_TAG//\//-}"
+          TARGET="${{ matrix.target }}"
+          STAGE="staging/nochrome-${TAG}-${TARGET}"
+          mkdir -p "${STAGE}" dist
+          cp "target/${TARGET}/tiny/nochrome" "${STAGE}/nochrome"
+          chmod 0755 "${STAGE}/nochrome"
+          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md README.md "${STAGE}/"
+          tar -C staging -czf "dist/nochrome-${TAG}-${TARGET}.tar.gz" "nochrome-${TAG}-${TARGET}"
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nochrome-${{ matrix.target }}
+          path: dist/nochrome-*.tar.gz
+
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nochrome-*
+          path: dist
+          merge-multiple: true
+
+      - name: Compute SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum nochrome-*.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload dispatch release bundle
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nochrome-release-bundle
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/nochrome-*.tar.gz
+            dist/SHA256SUMS.txt

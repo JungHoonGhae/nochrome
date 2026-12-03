@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux font and Poppler test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-nanum poppler-utils
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test workspace
+        run: cargo test --workspace
+
+      - name: Verify crate isolation boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo tree --workspace --depth 0 >/dev/null
+
+          check_absent() {
+            local label="$1"
+            shift
+            local output
+            if output="$("$@" 2>&1)"; then
+              echo "ERROR: banned dependency path found for ${label}:"
+              echo "${output}"
+              exit 1
+            fi
+            if ! printf '%s' "${output}" | grep -q "did not match any packages"; then
+              echo "ERROR: unexpected cargo tree failure for ${label}:"
+              echo "${output}"
+              exit 1
+            fi
+            echo "OK: ${label} absent"
+          }
+
+          check_absent "anyrender (workspace)" cargo tree -i anyrender
+          check_absent "blitz-paint (workspace)" cargo tree -i blitz-paint
+          check_absent "yeslogic-fontconfig-sys (workspace)" cargo tree -i yeslogic-fontconfig-sys
+          check_absent "hayro (nochrome-cli)" cargo tree -p nochrome-cli -i hayro
+
+  licenses:
+    name: Licenses & bans
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: licenses bans sources

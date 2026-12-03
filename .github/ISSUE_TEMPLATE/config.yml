@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/JungHoonGhae/nochrome/discussions
+    about: Ask questions and discuss ideas in Discussions instead of opening an issue.
+  - name: Security vulnerability
+    url: https://github.com/JungHoonGhae/nochrome/security/advisories/new
+    about: Report vulnerabilities privately. Do not open a public issue.
