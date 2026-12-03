@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>2026년 4분기 운영 및 렌더링 성능 보고서</title>
+<style>
+  @font-face {
+    font-family: "Pretendard";
+    font-weight: 400;
+    font-style: normal;
+    src: url("fonts/Pretendard-Regular.ttf") format("truetype");
+  }
+  @font-face {
+    font-family: "Pretendard";
+    font-weight: 700;
+    font-style: normal;
+    src: url("fonts/Pretendard-Bold.ttf") format("truetype");
+  }
+  @font-face {
+    font-family: "JetBrains Mono";
+    font-weight: 400;
+    font-style: normal;
+    src: url("fonts/JetBrainsMono-Regular.ttf") format("truetype");
+  }
+  @page {
+    size: A4;
+    margin: 16mm 14mm;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    font-family: "Pretendard", sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.55;
+    color: #0f172a;
+    background: #ffffff;
+  }
+  .page-break {
+    break-before: page;
+    page-break-before: always;
+  }
+  .banner {
+    background: #1e293b;
+    color: #ffffff;
+    padding: 16px 20px;
+    border-radius: 6px;
+    margin-bottom: 16px;
+  }
+  .banner h1 {
+    font-size: 16pt;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .banner p {
+    font-size: 9pt;
+    color: #cbd5e1;
+  }
+  h2 {
+    font-size: 12pt;
+    font-weight: 700;
+    margin: 14px 0 8px 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #cbd5e1;
+  }
+  p {
+    word-break: keep-all;
+    margin-bottom: 8px;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .kpi {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .kpi-label {
+    font-size: 8pt;
+    color: #475569;
+  }
+  .kpi-val {
+    font-size: 13pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin-top: 2px;
+  }
+  .callout {
+    background: #fffbeb;
+    border-left: 3px solid #d97706;
+    padding: 10px 12px;
+    margin: 10px 0 14px 0;
+    font-size: 9pt;
+  }
+  ul {
+    margin: 8px 0 12px 18px;
+  }
+  li {
+    margin-bottom: 4px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 14px 0;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    font-size: 8.8pt;
+    text-align: left;
+  }
+  thead th {
+    background: #f1f5f9;
+    font-weight: 700;
+  }
+  .num {
+    text-align: right;
+    font-family: "JetBrains Mono", monospace;
+  }
+  .mono {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 8.5pt;
+  }
+</style>
+</head>
+<body>
+  <section>
+    <div class="banner">
+      <h1>2026년 4분기 문서 렌더링 아키텍처 보고서</h1>
+      <p>Zero-Chrome Rust PDF 파이프라인 실측 지표 및 한영 혼용 조판 검증 요약</p>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">분기 처리 거래액</div><div class="kpi-val">₩128,450,000</div></div>
+      <div class="kpi"><div class="kpi-label">전년 대비 성장률</div><div class="kpi-val">+18.4%</div></div>
+      <div class="kpi"><div class="kpi-label">컨테이너 이미지 크기</div><div class="kpi-val">14.5 MB</div></div>
+    </div>
+    <h2>1. 핵심 경영 요약</h2>
+    <p>본 보고서는 헤드리스 브라우저 없이 순수 러스트(Rust) 기반 HTML·CSS 레이아웃 및 페이지네이션 엔진으로 전환한 뒤의 운영 지표와 보안 샌드박스 적용 현황을 정리합니다. 기본 오프라인 리소스 정책과 정적 musl 바이너리 배포를 통해 외부 네트워크 차단 환경에서도 일관된 한글 PDF 문서를 생성합니다.</p>
+    <div class="callout">
+      <strong>보안 정책 공지:</strong> 모든 원격 <code>http://</code> 및 <code>https://</code> 요청은 기본 차단되며, 로컬 파일 접근도 지정된 샌드박스 루트 내부로 제한됩니다.
+    </div>
+    <ul>
+      <li>정적 musl 링크로 <code>libfontconfig.so</code> 의존성을 완전히 제거했습니다.</li>
+      <li><code>Pretendard</code> 및 <code>JetBrains Mono</code> 서브셋 임베딩으로 복사·검색 무결성을 확보했습니다.</li>
+      <li>한글 어절 유지(<code>word-break: keep-all</code>)와 다단 표 헤더 반복을 지원합니다.</li>
+    </ul>
+  </section>
+
+  <section class="page-break">
+    <h2>2. 부서별 분기 정산 내역 (₩)</h2>
+    <p>각 사업부의 인프라 비용 절감분과 전자문서 발급 건수 집계입니다.</p>
+    <table>
+      <thead>
+        <tr><th>코드</th><th>사업부 / 서비스</th><th class="num">발급 건수</th><th class="num">정산 금액</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="mono">KR-FIN-01</td><td>전자세금계산서 실시간 발급</td><td class="num">42,100</td><td class="num">₩38,200,000</td></tr>
+        <tr><td class="mono">KR-PAY-02</td><td>정기결제 명세서 일괄 생성</td><td class="num">31,450</td><td class="num">₩29,600,000</td></tr>
+        <tr><td class="mono">KR-HR-03</td><td>근로계약 및 급여명세 자동화</td><td class="num">18,920</td><td class="num">₩21,850,000</td></tr>
+        <tr><td class="mono">KR-LOG-04</td><td>물류 운송장 및 통관 서류</td><td class="num">25,600</td><td class="num">₩24,300,000</td></tr>
+        <tr><td class="mono">KR-OPS-05</td><td>감사 추적 리포트 아카이브</td><td class="num">9,340</td><td class="num">₩14,500,000</td></tr>
+      </tbody>
+    </table>
+    <p>모든 금액은 부가가치세 포함 기준이며, 월별 정산서 생성 시 바이트 단위 결정론적 해시 검증을 통과했습니다.</p>
+  </section>
+
+  <section class="page-break">
+    <h2>3. 폰트 서브세팅 및 TOFU 진단 체계</h2>
+    <p>초경량 컨테이너 환경에서는 누락된 글리프가 두부 기호(<code>.notdef</code>, GID 0)로 렌더링되는 사고를 방지하는 것이 중요합니다. 엔진은 셰이핑 단계에서 GID 0 발생 여부와 코드포인트 샘플을 즉시 수집해 구조화된 경고를 출력합니다.</p>
+    <ul>
+      <li><strong>Zero-Copy 폰트 공유:</strong> <code>Arc&lt;[u8]&gt;</code> 블롭을 레이아웃과 PDF 방출기가 복제 없이 공유합니다.</li>
+      <li><strong>복합 캐시 키:</strong> <code>(blob_id, face_index, var_coords)</code> 조합으로 TTC 및 가변 폰트 붕괴를 차단합니다.</li>
+      <li><strong>Strict 게이트:</strong> <code>--strict</code> 옵션 활성화 시 정책 차단 또는 글리프 누락 발생 즉시 종료 코드 3을 반환합니다.</li>
+    </ul>
+  </section>
+
+  <section class="page-break">
+    <h2>4. SSRF 및 경로 탈출 방어 점검표</h2>
+    <p>외부에서 유입된 HTML 템플릿을 처리할 때 발생할 수 있는 로컬 파일 탈취 및 내부망 메타데이터 접근 시도를 다음과 같이 차단합니다.</p>
+    <table>
+      <thead>
+        <tr><th>공격 벡터</th><th>검증 위치</th><th>기대 동작</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>../</code> 상위 디렉터리 탈출</td><td>파일시스템 샌드박스</td><td>정규화 후 <code>base_dir</code> 외부 차단</td></tr>
+        <tr><td>심볼릭 링크 외부 우회</td><td><code>canonicalize</code> + <code>read_link</code></td><td>상대·현존·댕글링 링크 모두 차단</td></tr>
+        <tr><td><code>169.254.169.254</code> 메타데이터</td><td>SSRF IP 필터 &amp; 리졸버</td><td>연결 전 DNS/IP 검증으로 즉시 차단</td></tr>
+        <tr><td>HTTP 302 → <code>file://</code> 리다이렉트</td><td>홉별 스킴·IP 재검증</td><td>리다이렉트 체인 전 구간 재검사</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="page-break">
+    <h2>5. 다음 분기 로드맵 및 결론</h2>
+    <p>향후 분기에는 CSS Paged Media 고급 사양과 Node/Python/MCP 바인딩 확장을 통해 서버리스 및 CI 문서 자동화 워크플로를 더욱 단순화할 계획입니다.</p>
+    <div class="callout">
+      <strong>최종 승인 메모:</strong> 본 5페이지 리포트는 <code>nochrome</code>과 Headless Chromium 양측에서 동일한 고정 TTF 폰트를 사용해 벤치마크 워크로드로 검증되었습니다.
+    </div>
+    <ul>
+      <li>오프라인 컨테이너 실행 시 외부 네트워크 호출 0건 유지</li>
+      <li>한글·영문·숫자 혼합 문자열 <code>pdftotext</code> 추출 시 <code>U+FFFD</code> 0건 달성</li>
+      <li>대용량 표 반복 헤더 및 페이지 분할 안정성 지속 모니터링</li>
+    </ul>
+  </section>
+</body>
+</html>

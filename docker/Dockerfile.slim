@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+
+FROM rust:1.94-alpine AS builder
+
+RUN apk add --no-cache musl-dev gcc binutils python3
+
+WORKDIR /src
+COPY Cargo.toml LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md ./
+COPY crates ./crates
+COPY xtask ./xtask
+
+ENV RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--gc-sections"
+ENV CARGO_PROFILE_TINY_OPT_LEVEL="z"
+RUN TARGET="$(rustc -vV | awk '/^host:/{print $2}')" \
+    && cargo build --profile tiny --target "$TARGET" -p nochrome-cli --bin nochrome \
+    && BIN="target/${TARGET}/tiny/nochrome" \
+    && ! readelf -d "$BIN" | grep -q "(NEEDED)" \
+    && ! strings "$BIN" | grep -q "libfontconfig" \
+    && strip --strip-all -R .comment "$BIN" \
+    && mkdir -p /out/licenses \
+    && cp "$BIN" /out/nochrome \
+    && chmod 0755 /out/nochrome \
+    && cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md /out/licenses/ \
+    && ls -la /out/nochrome
+
+FROM scratch
+COPY --from=builder /out/nochrome /nochrome
+COPY --from=builder /out/licenses /licenses
+ENTRYPOINT ["/nochrome"]

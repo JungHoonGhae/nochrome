@@ -13,8 +13,16 @@ path = "src/main.rs"
 [lints]
 workspace = true
 
+[features]
+default = ["system-fonts", "svg", "raster-images", "remote-fetch"]
+system-fonts = ["nochrome-core/system-fonts"]
+svg = ["nochrome-core/svg"]
+raster-images = ["nochrome-core/raster-images"]
+remote-fetch = ["nochrome-core/remote-fetch"]
+complex-scripts = ["nochrome-core/complex-scripts"]
+
 [dependencies]
-nochrome-core = { workspace = true, features = ["system-fonts", "svg", "raster-images", "serde"] }
+nochrome-core = { workspace = true, features = ["serde"] }
 clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

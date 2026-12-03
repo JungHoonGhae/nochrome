@@ -1,10 +1,11 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use nochrome_ir::PX_PER_PT;
+use nochrome_ir::{InternalWarning, InternalWarningCode, LayoutDocument, PX_PER_PT};
 use nochrome_layout::{
     FontRegistry, FontRegistryConfig, FontRegistrySource, LayoutError, LayoutMediaType,
     LayoutRequest, layout_html,
@@ -133,6 +134,8 @@ impl Renderer {
             LayoutError::LayoutFailed { reason } => RenderError::Layout { reason },
         })?;
 
+        let enriched_missing_glyphs = collect_missing_glyph_warning(&layout_out.document);
+
         let t_paginate0 = Instant::now();
         let paginated = paginate(
             layout_out.document,
@@ -156,10 +159,14 @@ impl Renderer {
             })?;
         let pdf_emit_ms = t_emit0.elapsed().as_secs_f64() * 1000.0;
 
+        let has_enriched_missing = enriched_missing_glyphs.is_some();
         let mut warnings: Vec<_> = layout_out
             .warnings
             .into_iter()
-            .chain(pdf_out.warnings)
+            .chain(pdf_out.warnings.into_iter().filter(|w| {
+                !(has_enriched_missing && w.code == InternalWarningCode::MissingGlyphs)
+            }))
+            .chain(enriched_missing_glyphs)
             .map(map_internal_warning)
             .collect();
 
@@ -352,4 +359,70 @@ fn to_pdf_datetime_ir(dt: PdfDateTime) -> PdfDateTimeIr {
         utc_offset_hour: dt.utc_offset_hour,
         utc_offset_minute: dt.utc_offset_minute,
     }
+}
+
+fn collect_missing_glyph_warning(doc: &LayoutDocument) -> Option<InternalWarning> {
+    let mut missing_count: usize = 0;
+    let mut samples: BTreeSet<char> = BTreeSet::new();
+    let mut font_names: BTreeSet<String> = BTreeSet::new();
+
+    for inline in &doc.inline_layouts {
+        for line in &inline.lines {
+            for run in &line.runs {
+                let mut run_has_missing = false;
+                for glyph in &run.glyphs {
+                    if glyph.is_missing {
+                        missing_count += 1;
+                        run_has_missing = true;
+                        if let Some(ch) = glyph.sample_char
+                            && samples.len() < 12
+                        {
+                            samples.insert(ch);
+                        }
+                    }
+                }
+                if run_has_missing
+                    && let Some(name) = FontRegistry::resolve_font_name(
+                        run.font.bytes.as_bytes(),
+                        run.font.face_index,
+                    )
+                {
+                    font_names.insert(name);
+                }
+            }
+        }
+    }
+
+    if missing_count == 0 {
+        return None;
+    }
+
+    let sample_list: String = samples
+        .iter()
+        .map(|ch| format!("'{ch}' (U+{:04X})", *ch as u32))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let fonts_list: String = font_names.iter().cloned().collect::<Vec<_>>().join(", ");
+    let primary_font = font_names.into_iter().next();
+
+    let message = match (fonts_list.is_empty(), sample_list.is_empty()) {
+        (false, false) => format!(
+            "{missing_count} glyph(s) fell back to .notdef (GID 0) in font [{fonts_list}] for [{sample_list}]; mount matching fonts with --font-dir or use nochrome:kr"
+        ),
+        (true, false) => format!(
+            "{missing_count} glyph(s) fell back to .notdef (GID 0) for [{sample_list}]; mount matching fonts with --font-dir or use nochrome:kr"
+        ),
+        (false, true) => format!(
+            "{missing_count} glyph(s) fell back to .notdef (GID 0) in font [{fonts_list}]; mount matching fonts with --font-dir or use nochrome:kr"
+        ),
+        (true, true) => format!(
+            "{missing_count} glyph(s) fell back to .notdef (GID 0); mount matching fonts with --font-dir or use nochrome:kr"
+        ),
+    };
+
+    Some(InternalWarning {
+        code: InternalWarningCode::MissingGlyphs,
+        message,
+        resource: primary_font,
+    })
 }

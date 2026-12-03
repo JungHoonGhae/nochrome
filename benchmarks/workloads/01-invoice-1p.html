@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice #INV-2026-0412</title>
+<style>
+  @font-face {
+    font-family: "Pretendard";
+    font-weight: 400;
+    font-style: normal;
+    src: url("fonts/Pretendard-Regular.ttf") format("truetype");
+  }
+  @font-face {
+    font-family: "Pretendard";
+    font-weight: 700;
+    font-style: normal;
+    src: url("fonts/Pretendard-Bold.ttf") format("truetype");
+  }
+  @font-face {
+    font-family: "JetBrains Mono";
+    font-weight: 400;
+    font-style: normal;
+    src: url("fonts/JetBrainsMono-Regular.ttf") format("truetype");
+  }
+  @page {
+    size: A4;
+    margin: 16mm 15mm;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    font-family: "Pretendard", sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.5;
+    color: #0f172a;
+    background: #ffffff;
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding-bottom: 14px;
+    border-bottom: 2px solid #0f172a;
+    margin-bottom: 18px;
+  }
+  .brand h1 {
+    font-size: 18pt;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .brand p {
+    color: #475569;
+    font-size: 8.5pt;
+    margin-top: 2px;
+  }
+  .badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 9999px;
+    background: #dcfce7;
+    color: #166534;
+    font-weight: 700;
+    font-size: 8.5pt;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 12px;
+  }
+  .card-title {
+    font-size: 8pt;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .mono {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 8.5pt;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 18px;
+  }
+  thead th {
+    background: #0f172a;
+    color: #ffffff;
+    text-align: left;
+    padding: 8px 10px;
+    font-size: 8.5pt;
+    font-weight: 700;
+  }
+  thead th.num,
+  tbody td.num {
+    text-align: right;
+  }
+  tbody td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  tbody tr:nth-child(even) {
+    background: #f8fafc;
+  }
+  .summary-wrap {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 20px;
+  }
+  .summary {
+    width: 240px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 10px 14px;
+    background: #f8fafc;
+  }
+  .summary-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+  }
+  .summary-row.total {
+    border-top: 2px solid #0f172a;
+    margin-top: 6px;
+    padding-top: 8px;
+    font-weight: 700;
+    font-size: 11pt;
+  }
+  .notes {
+    border-left: 3px solid #2563eb;
+    background: #eff6ff;
+    padding: 10px 12px;
+    font-size: 8.5pt;
+    color: #1e3a8a;
+  }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <h1>Acme Cloud Infrastructure</h1>
+      <p>740 Howard St, Suite 400, San Francisco, CA 94103</p>
+    </div>
+    <div>
+      <div class="badge">PAID</div>
+      <div class="mono" style="margin-top:6px;">#INV-2026-0412</div>
+    </div>
+  </div>
+
+  <div class="meta-grid">
+    <div class="card">
+      <div class="card-title">Billed To</div>
+      <div><strong>Nochrome Systems Inc.</strong></div>
+      <div>415 Mission St, Floor 12</div>
+      <div>billing@example.invalid</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Invoice Details</div>
+      <div>Issued: <span class="mono">2026-12-01</span></div>
+      <div>Due Date: <span class="mono">2026-12-15</span></div>
+      <div>Terms: Net 14 / Wire Transfer</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>SKU</th>
+        <th>Description</th>
+        <th class="num">Qty</th>
+        <th class="num">Unit Price</th>
+        <th class="num">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="mono">NC-CORE-01</td>
+        <td>Pure-Rust PDF Rendering Cluster (Dedicated Node)</td>
+        <td class="num mono">2</td>
+        <td class="num mono">$1,200.00</td>
+        <td class="num mono">$2,400.00</td>
+      </tr>
+      <tr>
+        <td class="mono">NC-FONT-KR</td>
+        <td>Korean &amp; CJK Subset Font Pipeline Add-On</td>
+        <td class="num mono">1</td>
+        <td class="num mono">$850.00</td>
+        <td class="num mono">$850.00</td>
+      </tr>
+      <tr>
+        <td class="mono">NC-EDGE-EU</td>
+        <td>Frankfurt High-Throughput Static Container Tier</td>
+        <td class="num mono">4</td>
+        <td class="num mono">$250.00</td>
+        <td class="num mono">$1,000.00</td>
+      </tr>
+      <tr>
+        <td class="mono">NC-SUP-24X</td>
+        <td>Enterprise SLA &amp; Verification Harness Support</td>
+        <td class="num mono">1</td>
+        <td class="num mono">$600.00</td>
+        <td class="num mono">$600.00</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="summary-wrap">
+    <div class="summary">
+      <div class="summary-row"><span>Subtotal</span><span class="mono">$4,850.00</span></div>
+      <div class="summary-row"><span>Tax (0%)</span><span class="mono">$0.00</span></div>
+      <div class="summary-row total"><span>Total Due</span><span class="mono">$4,850.00</span></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <strong>Payment Confirmation:</strong> Settled via ACH reference <span class="mono">ACH-994021-NC</span> on 2026-12-02. Retain this document for quarterly reconciliation.
+  </div>
+</body>
+</html>

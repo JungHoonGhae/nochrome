@@ -1,8 +1,13 @@
 use std::fs;
-use std::path::PathBuf;
+#[cfg(feature = "remote-fetch")]
+use std::io::{self, Read as _};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
+#[cfg(feature = "remote-fetch")]
+use std::time::Instant;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -10,7 +15,7 @@ use nochrome_layout::{
     LayoutResourceError, LayoutResourceFetcher, LayoutResourceKind, LayoutResourceRequest,
     LayoutResourceResponse,
 };
-use url::Url;
+use url::{Host, Url};
 
 /// Remote HTTP/HTTPS access mode.
 #[non_exhaustive]
@@ -56,6 +61,74 @@ impl Default for ResourcePolicy {
             max_total_asset_bytes: 64 * 1024 * 1024,
             max_redirects: 5,
         }
+    }
+}
+
+impl ResourcePolicy {
+    /// Creates the default offline policy (`RemoteAccess::Deny`, sandboxed local files, `data:` URIs).
+    pub fn offline() -> Self {
+        Self::default()
+    }
+
+    /// Creates a policy permitting public HTTP/HTTPS requests with SSRF protection enabled.
+    pub fn allow_remote() -> Self {
+        Self {
+            remote: RemoteAccess::AllowAllPublic,
+            ..Self::default()
+        }
+    }
+
+    /// Creates a policy permitting HTTP/HTTPS requests only to the specified hostnames.
+    pub fn allow_hosts(hosts: Vec<String>) -> Self {
+        Self {
+            remote: RemoteAccess::AllowHosts(hosts),
+            ..Self::default()
+        }
+    }
+
+    /// Returns `true` when all `http://` and `https://` requests are blocked.
+    pub fn is_offline(&self) -> bool {
+        matches!(self.remote, RemoteAccess::Deny)
+    }
+
+    pub fn with_allow_private_ips(mut self, allow: bool) -> Self {
+        self.allow_private_ips = allow;
+        self
+    }
+
+    pub fn with_allow_local_files(mut self, allow: bool) -> Self {
+        self.allow_local_files = allow;
+        self
+    }
+
+    pub fn with_allow_data_uris(mut self, allow: bool) -> Self {
+        self.allow_data_uris = allow;
+        self
+    }
+
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    pub fn with_total_fetch_timeout(mut self, timeout: Duration) -> Self {
+        self.total_fetch_timeout = timeout;
+        self
+    }
+
+    pub fn with_max_asset_bytes(mut self, max_bytes: usize) -> Self {
+        self.max_asset_bytes = max_bytes;
+        self
+    }
+
+    pub fn with_max_total_asset_bytes(mut self, max_bytes: usize) -> Self {
+        self.max_total_asset_bytes = max_bytes;
+        self
+    }
+
+    pub fn with_max_redirects(mut self, max_redirects: u8) -> Self {
+        self.max_redirects = max_redirects;
+        self
     }
 }
 
@@ -129,11 +202,13 @@ pub enum ResourceError {
     LoadFailed { reason: String },
 }
 
-/// Default Slice 1 offline/sandboxed resource loader.
+/// Default offline/sandboxed + SSRF-protected remote resource loader.
 pub(crate) struct DefaultResourceLoader {
     policy: ResourcePolicy,
     canon_base_dir: Option<PathBuf>,
     base_dir_error: Option<String>,
+    #[cfg(feature = "remote-fetch")]
+    started_at: Instant,
 }
 
 impl DefaultResourceLoader {
@@ -159,6 +234,8 @@ impl DefaultResourceLoader {
             policy,
             canon_base_dir,
             base_dir_error,
+            #[cfg(feature = "remote-fetch")]
+            started_at: Instant::now(),
         }
     }
 }
@@ -172,7 +249,7 @@ impl ResourceLoader for DefaultResourceLoader {
         match parsed.scheme() {
             "data" => self.load_data_uri(&req.url),
             "file" => self.load_local_file(&parsed),
-            "http" | "https" => self.check_remote_policy(&parsed),
+            "http" | "https" => self.fetch_remote(&parsed),
             other => Err(ResourceError::Blocked {
                 reason: format!("unsupported URL scheme `{other}` blocked by policy"),
             }),
@@ -198,7 +275,6 @@ impl DefaultResourceLoader {
                 reason: "malformed data: URI missing comma separator".to_string(),
             })?;
 
-        // Conservative pre-decode check
         if payload.len() > self.policy.max_asset_bytes.saturating_mul(2) {
             return Err(ResourceError::LimitExceeded {
                 actual_bytes: payload.len(),
@@ -298,33 +374,339 @@ impl DefaultResourceLoader {
         })
     }
 
-    fn check_remote_policy(&self, url: &Url) -> Result<ResourceResponse, ResourceError> {
-        match &self.policy.remote {
-            RemoteAccess::Deny => Err(ResourceError::Blocked {
-                reason: "remote fetch denied by default offline policy; pass --allow-remote or --allow-host".to_string(),
-            }),
-            RemoteAccess::AllowHosts(hosts) => {
-                let host = url.host_str().unwrap_or("").to_ascii_lowercase();
-                if !host_matches_allowlist(&host, hosts) {
-                    return Err(ResourceError::Blocked {
-                        reason: format!("remote host `{host}` not in allowlist"),
+    #[cfg(feature = "remote-fetch")]
+    fn fetch_remote(&self, initial_url: &Url) -> Result<ResourceResponse, ResourceError> {
+        use ureq::Agent;
+        use ureq::unversioned::transport::DefaultConnector;
+
+        let mut current_url = initial_url.clone();
+
+        for hop in 0..=self.policy.max_redirects {
+            validate_remote_hop(&current_url, &self.policy)?;
+
+            let elapsed = self.started_at.elapsed();
+            if elapsed >= self.policy.total_fetch_timeout {
+                return Err(ResourceError::Timeout {
+                    timeout_ms: self.policy.total_fetch_timeout.as_millis() as u64,
+                });
+            }
+            let remaining = self.policy.total_fetch_timeout - elapsed;
+            let call_timeout = remaining.min(self.policy.timeout);
+
+            let cfg = Agent::config_builder()
+                .proxy(None)
+                .max_redirects(0)
+                .max_redirects_will_error(false)
+                .http_status_as_error(false)
+                .timeout_global(Some(call_timeout))
+                .timeout_per_call(Some(call_timeout))
+                .build();
+
+            let resolver = SsrfGuardedResolver {
+                allow_private_ips: self.policy.allow_private_ips,
+            };
+            let agent = Agent::with_parts(cfg, DefaultConnector::default(), resolver);
+
+            let mut resp = agent
+                .get(current_url.as_str())
+                .call()
+                .map_err(|err| map_ureq_error(err, call_timeout))?;
+
+            let status = resp.status().as_u16();
+            if matches!(status, 301 | 302 | 303 | 307 | 308) {
+                if hop == self.policy.max_redirects {
+                    return Err(ResourceError::LoadFailed {
+                        reason: format!(
+                            "exceeded max redirects ({}) fetching `{}`",
+                            self.policy.max_redirects, current_url
+                        ),
                     });
                 }
-                Err(ResourceError::LoadFailed {
-                    reason: "HTTP/HTTPS remote transport is reserved for Slice 4 (#16); inject a custom ResourceLoader for remote URLs in Slice 1".to_string(),
-                })
+                let loc = resp
+                    .headers()
+                    .get("location")
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or_else(|| ResourceError::LoadFailed {
+                        reason: format!(
+                            "HTTP {status} redirect missing valid Location header from `{}`",
+                            current_url
+                        ),
+                    })?;
+                current_url = current_url.join(loc).map_err(|e| ResourceError::Blocked {
+                    reason: format!("invalid redirect Location `{loc}`: {e}"),
+                })?;
+                continue;
             }
-            RemoteAccess::AllowAllPublic => Err(ResourceError::LoadFailed {
-                reason: "HTTP/HTTPS remote transport is reserved for Slice 4 (#16); inject a custom ResourceLoader for remote URLs in Slice 1".to_string(),
-            }),
+
+            if !(200..300).contains(&status) {
+                return Err(ResourceError::LoadFailed {
+                    reason: format!("HTTP {status} fetching `{}`", current_url),
+                });
+            }
+
+            if let Some(cl_val) = resp
+                .headers()
+                .get("content-length")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.trim().parse::<usize>().ok())
+                && cl_val > self.policy.max_asset_bytes
+            {
+                return Err(ResourceError::LimitExceeded {
+                    actual_bytes: cl_val,
+                    limit_bytes: self.policy.max_asset_bytes,
+                });
+            }
+
+            let content_type = resp
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .map(ToString::to_string);
+
+            let limit = self.policy.max_asset_bytes;
+            let mut buf = Vec::new();
+            resp.body_mut()
+                .as_reader()
+                .take((limit.saturating_add(1)) as u64)
+                .read_to_end(&mut buf)
+                .map_err(|err| map_io_read_error(err, call_timeout))?;
+
+            if buf.len() > limit {
+                return Err(ResourceError::LimitExceeded {
+                    actual_bytes: buf.len(),
+                    limit_bytes: limit,
+                });
+            }
+
+            return Ok(ResourceResponse {
+                bytes: buf.into(),
+                content_type,
+                final_url: Some(current_url.to_string()),
+            });
         }
+
+        Err(ResourceError::LoadFailed {
+            reason: format!(
+                "exceeded max redirects ({}) fetching `{}`",
+                self.policy.max_redirects, initial_url
+            ),
+        })
+    }
+
+    #[cfg(not(feature = "remote-fetch"))]
+    fn fetch_remote(&self, url: &Url) -> Result<ResourceResponse, ResourceError> {
+        validate_remote_hop(url, &self.policy)?;
+        Err(ResourceError::LoadFailed {
+            reason: "remote HTTP/HTTPS fetch disabled at compile time (`remote-fetch` feature off)"
+                .to_string(),
+        })
     }
 }
 
-fn resolve_sandboxed_file(
-    canon_root: &std::path::Path,
-    path: &std::path::Path,
-) -> Result<PathBuf, ResourceError> {
+fn validate_remote_hop(url: &Url, policy: &ResourcePolicy) -> Result<(), ResourceError> {
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(ResourceError::Blocked {
+            reason: format!(
+                "URL scheme `{}` blocked on remote fetch (only http/https allowed)",
+                url.scheme()
+            ),
+        });
+    }
+
+    match &policy.remote {
+        RemoteAccess::Deny => {
+            return Err(ResourceError::Blocked {
+                reason: "remote fetch denied by default offline policy; pass --allow-remote or --allow-host".to_string(),
+            });
+        }
+        RemoteAccess::AllowHosts(hosts) => {
+            let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+            if !host_matches_allowlist(&host, hosts) {
+                return Err(ResourceError::Blocked {
+                    reason: format!("remote host `{host}` not in allowlist"),
+                });
+            }
+        }
+        RemoteAccess::AllowAllPublic => {}
+    }
+
+    let Some(host) = url.host() else {
+        return Err(ResourceError::Blocked {
+            reason: format!("remote URL missing host: `{url}`"),
+        });
+    };
+
+    if !policy.allow_private_ips {
+        match host {
+            Host::Ipv4(v4) if is_forbidden_ssrf_ip(IpAddr::V4(v4)) => {
+                return Err(ResourceError::Blocked {
+                    reason: format!("SSRF protection blocked private/reserved IPv4 `{v4}`"),
+                });
+            }
+            Host::Ipv6(v6) if is_forbidden_ssrf_ip(IpAddr::V6(v6)) => {
+                return Err(ResourceError::Blocked {
+                    reason: format!("SSRF protection blocked private/reserved IPv6 `{v6}`"),
+                });
+            }
+            Host::Domain(domain) => {
+                let lower = domain.trim_end_matches('.').to_ascii_lowercase();
+                if lower == "localhost"
+                    || lower.ends_with(".localhost")
+                    || lower == "metadata.google.internal"
+                {
+                    return Err(ResourceError::Blocked {
+                        reason: format!("SSRF protection blocked local hostname `{domain}`"),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    Ok(())
+}
+
+/// Returns `true` if `ip` belongs to loopback, private RFC1918/ULA, link-local,
+/// CGNAT, unspecified, multicast, documentation, or IPv4-mapped reserved ranges.
+fn is_forbidden_ssrf_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_forbidden_ipv4(v4),
+        IpAddr::V6(v6) => is_forbidden_ipv6(v6),
+    }
+}
+
+fn is_forbidden_ipv4(v4: Ipv4Addr) -> bool {
+    let oct = v4.octets();
+    let is_cgnat = oct[0] == 100 && (oct[1] & 0b1100_0000) == 64; // 100.64.0.0/10
+    let is_ietf_protocol = oct[0] == 192 && oct[1] == 0 && oct[2] == 0; // 192.0.0.0/24
+    let is_benchmark = oct[0] == 198 && (oct[1] == 18 || oct[1] == 19); // 198.18.0.0/15
+    let is_reserved = oct[0] >= 240; // 240.0.0.0/4 & 255.255.255.255
+
+    v4.is_loopback()
+        || v4.is_private()
+        || v4.is_link_local()
+        || v4.is_unspecified()
+        || v4.is_broadcast()
+        || v4.is_multicast()
+        || v4.is_documentation()
+        || oct[0] == 0
+        || is_cgnat
+        || is_ietf_protocol
+        || is_benchmark
+        || is_reserved
+}
+
+fn is_forbidden_ipv6(v6: Ipv6Addr) -> bool {
+    if let Some(mapped) = v6.to_ipv4_mapped() {
+        return is_forbidden_ipv4(mapped);
+    }
+    if let Some(compat) = v6.to_ipv4() {
+        // Check legacy IPv4-compatible `::w.x.y.z` (excluding `::` and `::1`, handled below)
+        let segs = v6.segments();
+        if segs[0..6] == [0, 0, 0, 0, 0, 0] && (segs[6] != 0 || segs[7] > 1) {
+            return is_forbidden_ipv4(compat);
+        }
+    }
+
+    let segs = v6.segments();
+    let is_ula = (segs[0] & 0xfe00) == 0xfc00; // fc00::/7
+    let is_link_local = (segs[0] & 0xffc0) == 0xfe80; // fe80::/10
+    let is_site_local = (segs[0] & 0xffc0) == 0xfec0; // fec0::/10
+    let is_6to4 = segs[0] == 0x2002; // 2002::/16
+    let is_doc = segs[0] == 0x2001 && segs[1] == 0x0db8; // 2001:db8::/32
+    let is_discard = segs[0] == 0x0100 && segs[1] == 0 && segs[2] == 0 && segs[3] == 0; // 100::/64
+
+    v6.is_loopback()
+        || v6.is_unspecified()
+        || v6.is_multicast()
+        || is_ula
+        || is_link_local
+        || is_site_local
+        || is_6to4
+        || is_doc
+        || is_discard
+}
+
+#[cfg(feature = "remote-fetch")]
+#[derive(Debug)]
+struct SsrfGuardedResolver {
+    allow_private_ips: bool,
+}
+
+#[cfg(feature = "remote-fetch")]
+impl ureq::unversioned::resolver::Resolver for SsrfGuardedResolver {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: ureq::unversioned::transport::NextTimeout,
+    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        let addrs = ureq::unversioned::resolver::DefaultResolver::default()
+            .resolve(uri, config, timeout)?;
+        if !self.allow_private_ips {
+            for sock in &addrs {
+                if is_forbidden_ssrf_ip(sock.ip()) {
+                    return Err(ureq::Error::Io(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        format!("SSRF_BLOCKED: resolved IP `{}` is forbidden", sock.ip()),
+                    )));
+                }
+            }
+        }
+        Ok(addrs)
+    }
+}
+
+#[cfg(feature = "remote-fetch")]
+fn map_ureq_error(err: ureq::Error, timeout: Duration) -> ResourceError {
+    match err {
+        ureq::Error::Timeout(_) => ResourceError::Timeout {
+            timeout_ms: timeout.as_millis() as u64,
+        },
+        ureq::Error::Io(io_err) => {
+            if let Some(msg) = io_err.to_string().strip_prefix("SSRF_BLOCKED: ") {
+                return ResourceError::Blocked {
+                    reason: msg.to_string(),
+                };
+            }
+            if io_err.to_string().contains("SSRF_BLOCKED:") {
+                return ResourceError::Blocked {
+                    reason: io_err.to_string(),
+                };
+            }
+            if io_err.kind() == io::ErrorKind::TimedOut {
+                return ResourceError::Timeout {
+                    timeout_ms: timeout.as_millis() as u64,
+                };
+            }
+            ResourceError::LoadFailed {
+                reason: io_err.to_string(),
+            }
+        }
+        other => ResourceError::LoadFailed {
+            reason: other.to_string(),
+        },
+    }
+}
+
+#[cfg(feature = "remote-fetch")]
+fn map_io_read_error(err: io::Error, timeout: Duration) -> ResourceError {
+    if err.kind() == io::ErrorKind::TimedOut
+        || err
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<ureq::Error>())
+            .is_some_and(|u| matches!(u, ureq::Error::Timeout(_)))
+    {
+        return ResourceError::Timeout {
+            timeout_ms: timeout.as_millis() as u64,
+        };
+    }
+    ResourceError::LoadFailed {
+        reason: format!("failed reading remote response body: {err}"),
+    }
+}
+
+fn resolve_sandboxed_file(canon_root: &Path, path: &Path) -> Result<PathBuf, ResourceError> {
     match fs::canonicalize(path) {
         Ok(canon_target) => {
             if !canon_target.starts_with(canon_root) {
@@ -339,43 +721,128 @@ fn resolve_sandboxed_file(
             Ok(canon_target)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            // Walk up to the deepest existing ancestor so non-existent paths outside
-            // `base_dir` (or behind symlinks pointing outside) still report `Blocked`
-            // without leaking filesystem existence.
+            // Walk up to the deepest existing ancestor (including dangling symlinks!)
+            // so non-existent paths outside `base_dir` or dangling symlinks pointing
+            // outside `base_dir` always report `Blocked`.
             let mut cur = path.to_path_buf();
-            let mut tail: Vec<std::ffi::OsString> = Vec::new();
-            while !cur.exists() {
-                let Some(name) = cur.file_name() else {
-                    break;
-                };
-                tail.push(name.to_os_string());
-                let Some(parent) = cur.parent() else {
-                    break;
-                };
-                cur = parent.to_path_buf();
-            }
-            if let Ok(mut resolved) = fs::canonicalize(&cur) {
-                for comp in tail.into_iter().rev() {
-                    resolved.push(comp);
+            for _ in 0..16 {
+                let mut tail: Vec<std::ffi::OsString> = Vec::new();
+                loop {
+                    match fs::symlink_metadata(&cur) {
+                        Ok(meta) => {
+                            if meta.file_type().is_symlink() {
+                                let target =
+                                    fs::read_link(&cur).map_err(|_| ResourceError::Blocked {
+                                        reason: format!(
+                                            "unreadable symlink `{}` blocked by sandbox",
+                                            cur.display()
+                                        ),
+                                    })?;
+                                let base = if target.is_absolute() {
+                                    target
+                                } else {
+                                    cur.parent().unwrap_or(canon_root).join(target)
+                                };
+                                let mut next = normalize_lexical_path(&base);
+                                for comp in tail.into_iter().rev() {
+                                    push_normalized_component(&mut next, comp.as_ref());
+                                }
+                                cur = next;
+                                break;
+                            }
+
+                            if let Ok(mut resolved) = fs::canonicalize(&cur) {
+                                for comp in tail.into_iter().rev() {
+                                    push_normalized_component(&mut resolved, comp.as_ref());
+                                }
+                                if !resolved.starts_with(canon_root) {
+                                    return Err(ResourceError::Blocked {
+                                        reason: format!(
+                                            "path `{}` escapes sandbox base_dir `{}`",
+                                            resolved.display(),
+                                            canon_root.display()
+                                        ),
+                                    });
+                                }
+                                return Err(ResourceError::LoadFailed {
+                                    reason: format!("local file not found: {}", path.display()),
+                                });
+                            }
+                            return Err(ResourceError::Blocked {
+                                reason: format!(
+                                    "failed to verify sandbox containment for `{}`",
+                                    path.display()
+                                ),
+                            });
+                        }
+                        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                            let Some(name) = cur.file_name() else {
+                                let normalized = normalize_lexical_path(&cur);
+                                if !normalized.starts_with(canon_root) {
+                                    return Err(ResourceError::Blocked {
+                                        reason: format!(
+                                            "path `{}` escapes sandbox base_dir `{}`",
+                                            normalized.display(),
+                                            canon_root.display()
+                                        ),
+                                    });
+                                }
+                                return Err(ResourceError::LoadFailed {
+                                    reason: format!("local file not found: {}", path.display()),
+                                });
+                            };
+                            tail.push(name.to_os_string());
+                            let Some(parent) = cur.parent() else {
+                                break;
+                            };
+                            cur = parent.to_path_buf();
+                        }
+                        Err(_) => {
+                            return Err(ResourceError::Blocked {
+                                reason: format!(
+                                    "path `{}` denied by filesystem sandbox",
+                                    path.display()
+                                ),
+                            });
+                        }
+                    }
                 }
-                if !resolved.starts_with(canon_root) {
-                    return Err(ResourceError::Blocked {
-                        reason: format!(
-                            "path `{}` escapes sandbox base_dir `{}`",
-                            resolved.display(),
-                            canon_root.display()
-                        ),
-                    });
-                }
             }
-            Err(ResourceError::LoadFailed {
-                reason: format!("local file not found: {}", path.display()),
+            Err(ResourceError::Blocked {
+                reason: format!("symlink depth exceeded for `{}`", path.display()),
             })
         }
         Err(e) => Err(ResourceError::LoadFailed {
             reason: format!("failed to resolve local file {}: {e}", path.display()),
         }),
     }
+}
+
+fn normalize_lexical_path(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::Prefix(p) => out.push(p.as_os_str()),
+            Component::RootDir => out.push(Component::RootDir.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::Normal(seg) => out.push(seg),
+        }
+    }
+    out
+}
+
+fn push_normalized_component(base: &mut PathBuf, seg: &std::ffi::OsStr) {
+    if seg == "." {
+        return;
+    }
+    if seg == ".." {
+        base.pop();
+        return;
+    }
+    base.push(seg);
 }
 
 fn host_matches_allowlist(host: &str, patterns: &[String]) -> bool {
@@ -389,7 +856,7 @@ fn host_matches_allowlist(host: &str, patterns: &[String]) -> bool {
     })
 }
 
-fn guess_content_type(path: &std::path::Path) -> Option<String> {
+fn guess_content_type(path: &Path) -> Option<String> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     let ct = match ext.as_str() {
         "css" => "text/css; charset=utf-8",
