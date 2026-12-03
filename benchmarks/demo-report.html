@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Q4 2026 Cloud Infrastructure &amp; Billing Report</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 14mm 18mm 14mm;
+    @top-left {
+      content: "Acme Cloud Systems · Q4 2026 Report";
+      font-size: 8pt;
+      color: #64748b;
+    }
+    @top-right {
+      content: "REF #RPT-2026-Q4";
+      font-size: 8pt;
+      color: #64748b;
+    }
+    @bottom-left {
+      content: "Confidential · Meridian Analytics Inc.";
+      font-size: 8pt;
+      color: #64748b;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-size: 8pt;
+      color: #475569;
+    }
+  }
+
+  @page :first {
+    margin: 13mm 14mm 18mm 14mm;
+    @top-left {
+      content: none;
+    }
+    @top-right {
+      content: none;
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, "DejaVu Sans", sans-serif;
+    font-size: 9.2pt;
+    line-height: 1.48;
+    color: #0f172a;
+    background: #ffffff;
+  }
+
+  .mono {
+    font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 8.4pt;
+  }
+
+  .page-break {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  /* Page 1 Hero Banner */
+  .hero {
+    background: #0f172a;
+    color: #ffffff;
+    border-top: 4px solid #ea580c;
+    border-radius: 6px;
+    padding: 18px 20px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .hero-kicker {
+    font-size: 7.5pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #fdba74;
+    margin-bottom: 5px;
+  }
+
+  .hero h1 {
+    font-size: 14.8pt;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    color: #ffffff;
+    margin-bottom: 5px;
+  }
+
+  .hero-sub {
+    font-size: 8.6pt;
+    color: #cbd5e1;
+  }
+
+  .hero-status {
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .badge-paid {
+    display: inline-block;
+    background: #16a34a;
+    color: #ffffff;
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 4px 11px;
+    border-radius: 9999px;
+    margin-bottom: 6px;
+  }
+
+  .hero-ref {
+    font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 8.2pt;
+    color: #e2e8f0;
+  }
+
+  .hero-period {
+    font-size: 7.8pt;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 11px;
+    margin-bottom: 14px;
+  }
+
+  .kpi-card {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 11px 13px;
+  }
+
+  .kpi-card.orange { border-top: 3px solid #ea580c; }
+  .kpi-card.emerald { border-top: 3px solid #16a34a; }
+  .kpi-card.blue { border-top: 3px solid #2563eb; }
+
+  .kpi-label {
+    font-size: 7.6pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #475569;
+    margin-bottom: 4px;
+  }
+
+  .kpi-value {
+    font-size: 16pt;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.15;
+  }
+
+  .kpi-delta {
+    font-size: 7.8pt;
+    color: #64748b;
+    margin-top: 4px;
+  }
+
+  /* CSS Horizontal Bar Chart Card */
+  .chart-card {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+
+  .chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .chart-title {
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .chart-note {
+    font-size: 7.8pt;
+    color: #64748b;
+  }
+
+  .bar-row {
+    display: grid;
+    grid-template-columns: 112px 1fr 104px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 7px;
+  }
+
+  .bar-row:last-child {
+    margin-bottom: 0;
+  }
+
+  .bar-label {
+    font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 8.2pt;
+    font-weight: 700;
+    color: #334155;
+  }
+
+  .bar-track {
+    width: 100%;
+    height: 11px;
+    background: #e2e8f0;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 11px;
+    border-radius: 4px;
+  }
+
+  .bar-fill.orange { background: #ea580c; }
+  .bar-fill.blue { background: #2563eb; }
+  .bar-fill.emerald { background: #16a34a; }
+  .bar-fill.slate { background: #475569; }
+
+  .bar-val {
+    text-align: right;
+    font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 8.2pt;
+    color: #0f172a;
+    font-weight: 700;
+  }
+
+  /* Section Headings */
+  h2 {
+    font-size: 12.2pt;
+    font-weight: 700;
+    color: #0f172a;
+    padding-bottom: 5px;
+    border-bottom: 2px solid #0f172a;
+    margin-bottom: 10px;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  h3 {
+    font-size: 10pt;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 12px 0 6px 0;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  p {
+    margin-bottom: 8px;
+    color: #334155;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+  }
+
+  thead th {
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 8.2pt;
+    font-weight: 700;
+    text-align: left;
+    padding: 7px 9px;
+  }
+
+  thead th.num,
+  tbody td.num {
+    text-align: right;
+  }
+
+  tbody td {
+    padding: 6.5px 9px;
+    font-size: 8.5pt;
+    border-bottom: 1px solid #e2e8f0;
+    color: #0f172a;
+  }
+
+  tbody tr:nth-child(even) {
+    background: #f8fafc;
+  }
+
+  /* Totals & Notice Boxes */
+  .totals-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+  }
+
+  .totals-box {
+    width: 245px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 9px 13px;
+  }
+
+  .totals-line {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+    font-size: 8.6pt;
+    color: #334155;
+  }
+
+  .totals-line.grand {
+    border-top: 2px solid #0f172a;
+    margin-top: 5px;
+    padding-top: 6px;
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .notice {
+    background: #eff6ff;
+    border-left: 3px solid #2563eb;
+    padding: 9px 12px;
+    font-size: 8.4pt;
+    color: #1e3a8a;
+    border-radius: 0 4px 4px 0;
+    margin-bottom: 10px;
+  }
+
+  .callout-amber {
+    background: #fffbeb;
+    border-left: 3px solid #d97706;
+    padding: 9px 12px;
+    font-size: 8.5pt;
+    color: #78350f;
+    border-radius: 0 4px 4px 0;
+    margin: 10px 0 12px 0;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .info-card {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 11px 13px;
+  }
+
+  .info-card-title {
+    font-size: 7.8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+    margin-bottom: 6px;
+  }
+
+  .info-card p {
+    font-size: 8.5pt;
+    margin-bottom: 3px;
+    color: #0f172a;
+  }
+
+  .info-card p:last-child {
+    margin-bottom: 0;
+  }
+
+  .pill-pass {
+    display: inline-block;
+    background: #dcfce7;
+    color: #166534;
+    font-weight: 700;
+    font-size: 7.5pt;
+    padding: 2px 8px;
+    border-radius: 9999px;
+  }
+
+  .pill-track {
+    display: inline-block;
+    background: #dbeafe;
+    color: #1e40af;
+    font-weight: 700;
+    font-size: 7.5pt;
+    padding: 2px 8px;
+    border-radius: 9999px;
+  }
+
+  .page-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 6px;
+    margin-bottom: 12px;
+  }
+
+  .page-banner h2 {
+    border-bottom: none;
+    padding-bottom: 0;
+    margin-bottom: 0;
+  }
+
+  .page-tag {
+    font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 8pt;
+    color: #64748b;
+    font-weight: 700;
+  }
+
+  .sig-line {
+    border-top: 1px solid #94a3b8;
+    margin-top: 26px;
+    padding-top: 5px;
+    font-size: 8.2pt;
+    color: #475569;
+  }
+</style>
+</head>
+<body>
+
+  <!-- PAGE 1: Executive Summary & Primary Billing Overview -->
+  <section>
+    <div class="hero">
+      <div>
+        <div class="hero-kicker">Acme Cloud Systems · Quarterly Statement</div>
+        <h1>Q4 2026 Infrastructure &amp; Billing Report</h1>
+        <div class="hero-sub">Prepared for Meridian Analytics Inc. · Oct 1, 2026 to Dec 31, 2026</div>
+      </div>
+      <div class="hero-status">
+        <div class="badge-paid">PAID</div>
+        <div class="hero-ref">#RPT-2026-Q4</div>
+        <div class="hero-period">Settled 2026-12-30</div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card orange">
+        <div class="kpi-label">Total Billed (Q4)</div>
+        <div class="kpi-value">$184,920</div>
+        <div class="kpi-delta">Committed enterprise tier</div>
+      </div>
+      <div class="kpi-card emerald">
+        <div class="kpi-label">YoY Compute Growth</div>
+        <div class="kpi-value">+24.8%</div>
+        <div class="kpi-delta">1.42B PDF &amp; API requests</div>
+      </div>
+      <div class="kpi-card blue">
+        <div class="kpi-label">Global Availability</div>
+        <div class="kpi-value">99.98%</div>
+        <div class="kpi-delta">Target SLA 99.95% exceeded</div>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <span class="chart-title">Regional Compute Distribution (Share of Q4 Spend)</span>
+        <span class="chart-note">4 active production clusters</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">us-east-1</span>
+        <div class="bar-track"><div class="bar-fill orange" style="width: 84%;"></div></div>
+        <span class="bar-val">$77,666 (42%)</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">eu-central-1</span>
+        <div class="bar-track"><div class="bar-fill blue" style="width: 56%;"></div></div>
+        <span class="bar-val">$51,778 (28%)</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">ap-northeast-1</span>
+        <div class="bar-track"><div class="bar-fill emerald" style="width: 36%;"></div></div>
+        <span class="bar-val">$33,286 (18%)</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">us-west-2</span>
+        <div class="bar-track"><div class="bar-fill slate" style="width: 24%;"></div></div>
+        <span class="bar-val">$22,190 (12%)</span>
+      </div>
+    </div>
+
+    <h3>Executive Line-Item Summary</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Service Tier</th>
+          <th class="num">Units</th>
+          <th class="num">Unit Rate</th>
+          <th class="num">Q4 Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Dedicated Compute</td>
+          <td>ARM64 Static Worker Fleet (Reserved)</td>
+          <td class="num mono">120</td>
+          <td class="num mono">$740.00</td>
+          <td class="num mono">$88,800.00</td>
+        </tr>
+        <tr>
+          <td>Document Rendering</td>
+          <td>High-Throughput PDF Engine Cluster</td>
+          <td class="num mono">48</td>
+          <td class="num mono">$825.00</td>
+          <td class="num mono">$39,600.00</td>
+        </tr>
+        <tr>
+          <td>Object Storage</td>
+          <td>Encrypted Multi-Region Archive (TB)</td>
+          <td class="num mono">240</td>
+          <td class="num mono">$95.00</td>
+          <td class="num mono">$22,800.00</td>
+        </tr>
+        <tr>
+          <td>Edge Network</td>
+          <td>Private Backbone &amp; Anycast Egress (TB)</td>
+          <td class="num mono">310</td>
+          <td class="num mono">$62.00</td>
+          <td class="num mono">$19,220.00</td>
+        </tr>
+        <tr>
+          <td>Enterprise Support</td>
+          <td>24/7 Incident Response &amp; Compliance</td>
+          <td class="num mono">1</td>
+          <td class="num mono">$14,500.00</td>
+          <td class="num mono">$14,500.00</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="totals-row">
+      <div class="totals-box">
+        <div class="totals-line"><span>Subtotal</span><span class="mono">$184,920.00</span></div>
+        <div class="totals-line"><span>Enterprise Volume Credit</span><span class="mono">$0.00</span></div>
+        <div class="totals-line grand"><span>Total Settled</span><span class="mono">$184,920.00</span></div>
+      </div>
+    </div>
+
+    <div class="notice">
+      <strong>Settlement Confirmation:</strong> Invoice <strong>#RPT-2026-Q4</strong> was paid in full via ACH wire reference <span class="mono">ACH-2026-88412</span> on December 30, 2026. Full regional telemetry, SKU ledger entries, SLA compliance checks, and 2027 capacity projections follow on pages 2 through 5.
+    </div>
+  </section>
+
+  <!-- PAGE 2: Regional Compute & Storage Breakdown -->
+  <section class="page-break">
+    <div class="page-banner">
+      <h2>2. Regional Compute &amp; Storage Breakdown</h2>
+      <span class="page-tag">SECTION 02</span>
+    </div>
+
+    <p>Production workloads operated across four isolated availability zones with deterministic auto-scaling policies and zero unplanned cross-region failovers during the fourth quarter.</p>
+
+    <div class="two-col">
+      <div class="info-card">
+        <div class="info-card-title">Billing Account</div>
+        <p><strong>Meridian Analytics Inc.</strong></p>
+        <p>525 Market Street, Suite 2100</p>
+        <p>San Francisco, CA 94105, United States</p>
+        <p class="mono">Account ID: MER-ENT-4092</p>
+      </div>
+      <div class="info-card">
+        <div class="info-card-title">Fleet Efficiency Summary</div>
+        <p>Peak Concurrent Workers: <strong class="mono">1,840</strong></p>
+        <p>Median Cold-Start Time: <strong class="mono">9.4 ms</strong></p>
+        <p>P95 Memory Footprint: <strong class="mono">18.2 MiB</strong></p>
+        <p>Zero-Egress Sandbox Hit Rate: <strong class="mono">100.0%</strong></p>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Region</th>
+          <th>Primary Role</th>
+          <th class="num">Nodes</th>
+          <th class="num">CPU Util</th>
+          <th class="num">Storage (TB)</th>
+          <th class="num">P95 Latency</th>
+          <th class="num">Q4 Spend</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono">us-east-1</td>
+          <td>Core Billing &amp; Statement Batch</td>
+          <td class="num mono">52</td>
+          <td class="num mono">74.2%</td>
+          <td class="num mono">98.4</td>
+          <td class="num mono">11.2 ms</td>
+          <td class="num mono">$61,420.00</td>
+        </tr>
+        <tr>
+          <td class="mono">us-east-1b</td>
+          <td>Real-Time Webhook Dispatcher</td>
+          <td class="num mono">14</td>
+          <td class="num mono">61.8%</td>
+          <td class="num mono">22.0</td>
+          <td class="num mono">8.7 ms</td>
+          <td class="num mono">$16,246.00</td>
+        </tr>
+        <tr>
+          <td class="mono">eu-central-1</td>
+          <td>EMEA Invoice &amp; VAT Compliance</td>
+          <td class="num mono">34</td>
+          <td class="num mono">68.5%</td>
+          <td class="num mono">54.6</td>
+          <td class="num mono">10.4 ms</td>
+          <td class="num mono">$38,940.00</td>
+        </tr>
+        <tr>
+          <td class="mono">eu-central-1b</td>
+          <td>GDPR Audit Archive Replication</td>
+          <td class="num mono">12</td>
+          <td class="num mono">52.1%</td>
+          <td class="num mono">28.0</td>
+          <td class="num mono">12.9 ms</td>
+          <td class="num mono">$12,838.00</td>
+        </tr>
+        <tr>
+          <td class="mono">ap-northeast-1</td>
+          <td>APAC Settlement &amp; Ledger Export</td>
+          <td class="num mono">28</td>
+          <td class="num mono">71.4%</td>
+          <td class="num mono">21.5</td>
+          <td class="num mono">9.8 ms</td>
+          <td class="num mono">$33,286.00</td>
+        </tr>
+        <tr>
+          <td class="mono">us-west-2</td>
+          <td>Staging, Canary &amp; Regression Suite</td>
+          <td class="num mono">18</td>
+          <td class="num mono">49.0%</td>
+          <td class="num mono">11.2</td>
+          <td class="num mono">10.1 ms</td>
+          <td class="num mono">$15,690.00</td>
+        </tr>
+        <tr>
+          <td class="mono">us-west-2b</td>
+          <td>Disaster Recovery Cold Standby</td>
+          <td class="num mono">10</td>
+          <td class="num mono">22.4%</td>
+          <td class="num mono">4.3</td>
+          <td class="num mono">13.5 ms</td>
+          <td class="num mono">$6,500.00</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout-amber">
+      <strong>Capacity Observation:</strong> Peak CPU utilization in <span class="mono">us-east-1</span> reached 74.2% during end-of-quarter statement generation on December 28. Pre-allocating 16 additional ARM64 nodes in Q1 2027 keeps headroom above 30% without increasing per-unit rates.
+    </div>
+
+    <h3>Storage Tier Allocation Notes</h3>
+    <p>All object storage buckets enforce server-side AES-256-GCM encryption and immutable 90-day retention locks for statutory financial documents. Cross-region replication finished with a median lag of 1.8 seconds across all primary billing vaults.</p>
+  </section>
+
+  <!-- PAGE 3: Detailed Invoice Ledger & Cost Allocation -->
+  <section class="page-break">
+    <div class="page-banner">
+      <h2>3. Detailed Invoice Ledger &amp; Cost Allocation</h2>
+      <span class="page-tag">SECTION 03</span>
+    </div>
+
+    <p>Itemized SKU charges reconciled against automated metering logs and enterprise rate card <span class="mono">RC-2026-ENT-V3</span> for October through December 2026.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>SKU Code</th>
+          <th>Line Item Description</th>
+          <th>Cost Center</th>
+          <th class="num">Qty</th>
+          <th class="num">Unit Price</th>
+          <th class="num">Total (USD)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono">ACS-CMP-A64</td>
+          <td>Dedicated ARM64 Compute Nodes (8 vCPU, 16 GB)</td>
+          <td>Platform Core</td>
+          <td class="num mono">120</td>
+          <td class="num mono">$740.00</td>
+          <td class="num mono">$88,800.00</td>
+        </tr>
+        <tr>
+          <td class="mono">ACS-PDF-CLU</td>
+          <td>Static HTML/CSS Vector PDF Engine Pool</td>
+          <td>Billing Docs</td>
+          <td class="num mono">32</td>
+          <td class="num mono">$825.00</td>
+          <td class="num mono">$26,400.00</td>
+        </tr>
+        <tr>
+          <td class="mono">ACS-PDF-BCH</td>
+          <td>High-Volume Batch Ledger Renderer</td>
+          <td>Finance Ops</td>
+          <td class="num mono">16</td>
+          <td class="num mono">$825.00</td>
+          <td class="num mono">$13,200.00</td>
+        </tr>
+        <tr>
+          <td class="mono">ACS-OBJ-STD</td>
+          <td>Hot Document Object Storage (NVMe Tier)</td>
+          <td>Billing Docs</td>
+          <td class="num mono">140</td>
+          <td class="num mono">$110.00</td>
+          <td class="num mono">$15,400.00</td>
+        </tr>
+        <tr>
+          <td class="mono">ACS-OBJ-ARC</td>
+          <td>Immutable Compliance Archive Vault (TB)</td>
+          <td>Legal &amp; Audit</td>
+          <td class="num mono">100</td>
+          <td class="num mono">$74.00</td>
+          <td class="num mono">$7,400.00</td>
+        </tr>
+        <tr>
+          <td class="mono">ACS-NET-BKB</td>
+          <td>Private Inter-Region Fiber Backbone (TB)</td>
+          <td>Platform Core</td>
+          <td class="num mono">190</td>
+          <td class="num mono">$58.00</td>
+          <td class="num mono">$11,020.00</td>
+        </tr>
+        <tr>
+          <td class="mono">ACS-NET-EGR</td>
+          <td>Anycast Edge CDN &amp; Customer Download Egress</td>
+          <td>Customer Edge</td>
+          <td class="num mono">120</td>
+          <td class="num mono">$68.33</td>
+          <td class="num mono">$8,200.00</td>
+        </tr>
+        <tr>
+          <td class="mono">ACS-SUP-SRE</td>
+          <td>24/7 Dedicated SRE Escalation &amp; Pager SLA</td>
+          <td>Reliability</td>
+          <td class="num mono">1</td>
+          <td class="num mono">$9,500.00</td>
+          <td class="num mono">$9,500.00</td>
+        </tr>
+        <tr>
+          <td class="mono">ACS-SEC-AUD</td>
+          <td>Quarterly SOC 2 &amp; SSRF Sandbox Attestation</td>
+          <td>Security</td>
+          <td class="num mono">1</td>
+          <td class="num mono">$5,000.00</td>
+          <td class="num mono">$5,000.00</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="two-col">
+      <div class="info-card">
+        <div class="info-card-title">Department Allocation</div>
+        <p>Platform Core: <strong class="mono">$99,820.00 (54.0%)</strong></p>
+        <p>Billing Docs: <strong class="mono">$41,800.00 (22.6%)</strong></p>
+        <p>Finance Ops &amp; Audit: <strong class="mono">$20,600.00 (11.1%)</strong></p>
+        <p>Edge, Reliability &amp; Security: <strong class="mono">$22,700.00 (12.3%)</strong></p>
+      </div>
+      <div class="info-card">
+        <div class="info-card-title">Ledger Totals &amp; Tax</div>
+        <p>Taxable Hardware &amp; Bandwidth: <strong class="mono">$184,920.00</strong></p>
+        <p>Tax Rate (Exempt Resale Cert): <strong class="mono">0.00%</strong></p>
+        <p>Prior Period Adjustments: <strong class="mono">$0.00</strong></p>
+        <p>Net Amount Paid: <strong class="mono">$184,920.00</strong></p>
+      </div>
+    </div>
+
+    <div class="notice">
+      <strong>Unit Economics Note:</strong> Consolidating headless browser pods onto static native workers reduced per-million PDF compute cost by 89% compared to Q4 2025 baseline spend.
+    </div>
+  </section>
+
+  <!-- PAGE 4: Reliability, Latency & Security Compliance Audit -->
+  <section class="page-break">
+    <div class="page-banner">
+      <h2>4. Reliability, Latency &amp; Security Compliance</h2>
+      <span class="page-tag">SECTION 04</span>
+    </div>
+
+    <p>Continuous synthetic probes and production telemetry confirm all latency budgets and network isolation controls remained within policy throughout Q4 2026.</p>
+
+    <div class="kpi-grid">
+      <div class="kpi-card emerald">
+        <div class="kpi-label">Cold Render P50</div>
+        <div class="kpi-value">9.4 ms</div>
+        <div class="kpi-delta">Budget: &lt; 25.0 ms</div>
+      </div>
+      <div class="kpi-card blue">
+        <div class="kpi-label">Warm Render P99</div>
+        <div class="kpi-value">6.8 ms</div>
+        <div class="kpi-delta">Budget: &lt; 15.0 ms</div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">Severity-1 Incidents</div>
+        <div class="kpi-value">0</div>
+        <div class="kpi-delta">Zero SLA credit events</div>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Control ID</th>
+          <th>Verification Domain</th>
+          <th>Observed Metric / Policy Rule</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono">SEC-NET-01</td>
+          <td>Default Offline Resource Policy</td>
+          <td>0 outbound HTTP/HTTPS calls inside sandbox containers</td>
+          <td><span class="pill-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td class="mono">SEC-FS-02</td>
+          <td>Canonical Base-Dir Confinement</td>
+          <td>Path traversal &amp; symlink escapes blocked prior to read</td>
+          <td><span class="pill-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td class="mono">SEC-SSRF-03</td>
+          <td>Metadata &amp; Private IP Guard</td>
+          <td>169.254.169.254, RFC-1918 &amp; CGNAT rejected pre-connect</td>
+          <td><span class="pill-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td class="mono">REL-PAG-04</td>
+          <td>@page Margin &amp; Counter Integrity</td>
+          <td>100% match on page count and MediaBox dimensions</td>
+          <td><span class="pill-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td class="mono">TXT-UTF-05</td>
+          <td>PDF Text Extraction Integrity</td>
+          <td>0 U+FFFD replacement glyphs across sampled invoices</td>
+          <td><span class="pill-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td class="mono">OPS-MEM-06</td>
+          <td>Container Cgroup Memory Ceiling</td>
+          <td>Peak RSS 18.2 MiB vs 128 MiB hard pod limit</td>
+          <td><span class="pill-pass">PASS</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout-amber">
+      <strong>Audit Trail:</strong> Automated cryptographic checksums for all 6 control gates are archived weekly in <span class="mono">meridian-audit-logs-2026q4</span> and signed with hardware security module keys.
+    </div>
+  </section>
+
+  <!-- PAGE 5: 2027 Capacity Forecast & Executive Sign-Off -->
+  <section class="page-break">
+    <div class="page-banner">
+      <h2>5. 2027 Capacity Forecast &amp; Executive Sign-Off</h2>
+      <span class="page-tag">SECTION 05</span>
+    </div>
+
+    <p>Projected quarterly document volume and reserved compute budget for fiscal year 2027, based on Meridian Analytics onboarding three new enterprise billing regions.</p>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <span class="chart-title">Projected Quarterly Spend &amp; Volume Index (FY 2027)</span>
+        <span class="chart-note">Reserved capacity forecast</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">Q1 2027</span>
+        <div class="bar-track"><div class="bar-fill blue" style="width: 68%;"></div></div>
+        <span class="bar-val">$198,000 (+7%)</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">Q2 2027</span>
+        <div class="bar-track"><div class="bar-fill blue" style="width: 76%;"></div></div>
+        <span class="bar-val">$214,500 (+16%)</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">Q3 2027</span>
+        <div class="bar-track"><div class="bar-fill emerald" style="width: 84%;"></div></div>
+        <span class="bar-val">$229,000 (+24%)</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">Q4 2027</span>
+        <div class="bar-track"><div class="bar-fill orange" style="width: 94%;"></div></div>
+        <span class="bar-val">$248,400 (+34%)</span>
+      </div>
+    </div>
+
+    <h3>Q1–Q2 2027 Implementation Milestones</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Target Window</th>
+          <th>Initiative</th>
+          <th>Owner</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono">2027-01-15</td>
+          <td>Provision 16 additional ARM64 nodes in us-east-1</td>
+          <td>Infrastructure Ops</td>
+          <td><span class="pill-track">SCHEDULED</span></td>
+        </tr>
+        <tr>
+          <td class="mono">2027-02-01</td>
+          <td>Enable zero-copy font cache across EMEA clusters</td>
+          <td>Document Platform</td>
+          <td><span class="pill-track">IN PROGRESS</span></td>
+        </tr>
+        <tr>
+          <td class="mono">2027-03-10</td>
+          <td>Onboard ap-southeast-1 regional archive vault</td>
+          <td>Storage Engineering</td>
+          <td><span class="pill-track">PLANNED</span></td>
+        </tr>
+        <tr>
+          <td class="mono">2027-04-20</td>
+          <td>Complete annual SOC 2 Type II external attestation</td>
+          <td>Security &amp; Trust</td>
+          <td><span class="pill-track">PLANNED</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="two-col">
+      <div class="info-card">
+        <div class="info-card-title">Provider Authorization</div>
+        <p><strong>Acme Cloud Systems</strong></p>
+        <p>Director of Enterprise Billing</p>
+        <div class="sig-line">Signed electronically · 2026-12-30 UTC</div>
+      </div>
+      <div class="info-card">
+        <div class="info-card-title">Customer Acceptance</div>
+        <p><strong>Meridian Analytics Inc.</strong></p>
+        <p>VP of Cloud Infrastructure</p>
+        <div class="sig-line">Verified against PO #MER-2026-991</div>
+      </div>
+    </div>
+  </section>
+
+</body>
+</html>
