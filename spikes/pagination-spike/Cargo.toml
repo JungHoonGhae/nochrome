@@ -1,0 +1,43 @@
+[package]
+name = "pagination-spike"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[features]
+default = []
+blitz-svg = ["blitz-dom/svg"]
+
+[dependencies]
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["woff", "system-fonts", "text-transform-icu"] }
+blitz-html = "=0.3.0-beta.6"
+blitz-traits = "=0.3.0-beta.6"
+
+# Aligned with blitz-dom 0.3.0-beta.6 to avoid duplicate CSS/text crates
+style = { package = "stylo", version = "0.24.0" }
+style_traits = { package = "stylo_traits", version = "0.24.0" }
+cssparser = "0.38.0"
+parley = { version = "0.13", default-features = false, features = ["std"] }
+taffy = { version = "0.16.0", default-features = false, features = [
+    "std",
+    "flexbox",
+    "flexbox_balance",
+    "grid",
+    "block_layout",
+    "content_size",
+    "calc",
+    "detailed_layout_info",
+] }
+
+# PDF output (aligned usvg 0.47 with krilla-svg 0.8.1)
+krilla = "0.8.2"
+krilla-svg = "0.8.1"
+usvg = "0.47"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

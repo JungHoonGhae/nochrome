@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>nochrome Pagination Spike — Q4 Report</title>
+<style>
+@layer theme, base, utilities;
+
+@layer theme {
+  :root {
+    --font-sans: "Malgun Gothic", "Pretendard", "Apple SD Gothic Neo", "AppleGothic", sans-serif;
+    --brand-primary: oklch(0.28 0.08 258);
+    --brand-accent: oklch(0.55 0.16 155);
+    --brand-surface: oklch(0.97 0.01 258);
+    --amber-bg: oklch(0.96 0.04 85);
+    --amber-border: oklch(0.72 0.15 70);
+    --amber-ink: oklch(0.40 0.10 55);
+    --ink-900: oklch(0.20 0.02 255);
+    --ink-600: oklch(0.46 0.02 255);
+    --border-subtle: oklch(0.88 0.01 255);
+    --row-alt: oklch(0.98 0.005 255);
+  }
+}
+
+@page {
+  size: A4;
+  margin: 16mm 14mm 16mm 14mm;
+  @top-right {
+    content: "nochrome Spike v0.1";
+    font-size: 8.5pt;
+    color: #64748b;
+  }
+  @bottom-center {
+    content: "Page " counter(page) " / " counter(pages);
+    font-size: 8.5pt;
+    color: #64748b;
+  }
+}
+
+@page :first {
+  margin-top: 14mm;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 10pt;
+    line-height: 1.5;
+    color: var(--ink-900);
+    background: #ffffff;
+  }
+
+  h1, h2, h3 {
+    color: var(--ink-900);
+    line-height: 1.3;
+  }
+
+  p {
+    word-break: keep-all;
+    margin-bottom: 8px;
+  }
+}
+
+@layer utilities {
+  .hidden { display: none; }
+  .flex { display: flex; }
+  .grid { display: grid; }
+  .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gap-3 { gap: 12px; }
+  .justify-between { justify-content: space-between; }
+  .items-center { align-items: center; }
+  .rounded-lg { border-radius: 8px; }
+  .rounded-full { border-radius: 9999px; }
+  .mb-3 { margin-bottom: 12px; }
+  .mb-4 { margin-bottom: 16px; }
+  .font-bold { font-weight: 700; }
+
+  @media print {
+    .print\:hidden { display: none !important; }
+    .print\:flex { display: flex !important; }
+  }
+}
+
+.screen-banner {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #ef4444;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+
+.print-strip {
+  justify-content: space-between;
+  align-items: center;
+  font-size: 8.5pt;
+  color: var(--ink-600);
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+}
+
+.hero-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: var(--brand-primary);
+  color: #ffffff;
+  padding: 16px 18px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+}
+
+.hero-title {
+  color: #ffffff;
+  font-size: 16pt;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.hero-sub {
+  color: oklch(0.86 0.03 255);
+  font-size: 9.5pt;
+  margin-bottom: 0;
+}
+
+.hero-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.badge-emerald {
+  display: inline-block;
+  background-color: var(--brand-accent);
+  color: #ffffff;
+  font-size: 8.5pt;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 9999px;
+}
+
+.kpi-card {
+  background-color: var(--brand-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.kpi-label {
+  font-size: 8.5pt;
+  color: var(--ink-600);
+  margin-bottom: 4px;
+}
+
+.kpi-value {
+  font-size: 14pt;
+  font-weight: 700;
+  color: var(--ink-900);
+  margin-bottom: 2px;
+}
+
+.kpi-note {
+  font-size: 8.5pt;
+  color: var(--brand-accent);
+  font-weight: 700;
+  margin-bottom: 0;
+}
+
+.section-heading {
+  font-size: 12pt;
+  font-weight: 700;
+  margin-top: 6px;
+  margin-bottom: 8px;
+  padding-left: 8px;
+  border-left: 3px solid var(--brand-primary);
+}
+
+.inline-hl {
+  background-color: oklch(0.92 0.08 155);
+  color: oklch(0.28 0.08 155);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.svg-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--border-subtle);
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9pt;
+  margin-bottom: 14px;
+}
+
+.ledger-table th,
+.ledger-table td {
+  border: 1px solid var(--border-subtle);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ledger-table thead th {
+  background-color: var(--brand-primary);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.ledger-table tbody tr {
+  break-inside: avoid;
+}
+
+.ledger-table tbody tr.alt {
+  background-color: var(--row-alt);
+}
+
+.ledger-table tfoot {
+  display: table-row-group;
+}
+
+.ledger-table tfoot td {
+  background-color: var(--brand-surface);
+  font-weight: 700;
+}
+
+.num {
+  text-align: right !important;
+}
+
+.callout-avoid {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  background-color: var(--amber-bg);
+  border: 1.5px solid var(--amber-border);
+  border-left-width: 5px;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-top: 10px;
+  margin-bottom: 12px;
+}
+
+.callout-title {
+  color: var(--amber-ink);
+  font-size: 10.5pt;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.callout-body {
+  font-size: 9.2pt;
+  color: var(--ink-900);
+  margin-bottom: 4px;
+}
+</style>
+</head>
+<body>
+
+<div class="screen-banner print:hidden">
+  SCREEN ONLY BANNER — @media print 및 Tailwind print:hidden 검증용 (PDF에 출력되면 안 됨)
+</div>
+
+<div class="print-strip hidden print:flex">
+  <span><strong>nochrome</strong> Paged Media 검증 문서 · Document ID: NC-2026-Q4</span>
+  <span>@media print 전용 헤더 (print:flex)</span>
+</div>
+
+<header class="hero-banner">
+  <div>
+    <h1 class="hero-title">2026년 4분기 클라우드 인프라 정산 보고서</h1>
+    <p class="hero-sub">Q4 Cloud Infrastructure &amp; Korean PDF Pipeline Verification Report</p>
+  </div>
+  <div class="hero-right">
+    <span class="badge-emerald">VERIFIED OKLCH</span>
+    <svg id="svg-brand" width="44" height="44" viewBox="0 0 44 44" xmlns="http://www.w3.org/2000/svg">
+      <rect x="2" y="2" width="40" height="40" rx="8" fill="#10b981"/>
+      <path d="M12 22 L20 30 L33 14" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+</header>
+
+<section class="grid grid-cols-2 gap-3 mb-4">
+  <div class="kpi-card">
+    <div class="kpi-label">총 정산 금액 (Total Settlement)</div>
+    <div class="kpi-value">₩128,450,000</div>
+    <p class="kpi-note">전분기 대비 +18.4% 증가</p>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">평균 PDF 렌더링 지연 (p95 Latency)</div>
+    <div class="kpi-value">14.2 ms</div>
+    <p class="kpi-note">목표 50ms 대비 3.5x 여유</p>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">한글 UTF-8 무결성 (/ToUnicode)</div>
+    <div class="kpi-value">100.0% PASS</div>
+    <p class="kpi-note">치환 문자 U+FFFD 0건</p>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">바이너리 목표 크기 (Stripped Release)</div>
+    <div class="kpi-value">~15 MB Target</div>
+    <p class="kpi-note">단일 정적 바이너리 검증</p>
+  </div>
+</section>
+
+<div class="svg-strip">
+  <div>
+    <div class="font-bold">Inline SVG Intrinsic Sizing Check (viewBox-only + CSS width)</div>
+    <div style="font-size:8.5pt; color:#475569;">우측 SVG는 HTML height 속성 없이 viewBox="0 0 180 32" 및 width: 160px만 지정됨</div>
+  </div>
+  <svg id="svg-wide" viewBox="0 0 180 32" style="width: 160px;" xmlns="http://www.w3.org/2000/svg">
+    <rect x="1" y="1" width="178" height="30" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+    <circle cx="18" cy="16" r="7" fill="#0284c7"/>
+    <rect x="34" y="9" width="76" height="5" rx="2" fill="#0369a1"/>
+    <rect x="34" y="18" width="124" height="5" rx="2" fill="#38bdf8"/>
+  </svg>
+</div>
+
+<h2 class="section-heading">1. 핵심 요약 및 한글/영문 혼용 본문 렌더링 (Executive Summary)</h2>
+<p>
+  본 보고서는 <span class="inline-hl">Zero-Chrome 순수 Rust HTML+CSS→PDF 엔진</span> 스파이크 검증을 위해 작성된 다중 페이지 테스트 문서입니다.
+  Tailwind CSS 스타일의 Flexbox, 2열 CSS Grid, <code>oklch()</code> 색상 공간 및 CSS 커스텀 프로퍼티, 한글 어절 단위 줄바꿈(<code>word-break: keep-all</code>),
+  그리고 페이지 경계에서의 안정적인 문서 분할 동작을 Headless Chrome 기준선과 비교 검증합니다.
+</p>
+<p>
+  특히 실무 정산서와 감사 원장에서는 2페이지 이상으로 이어지는 <strong>다중 페이지 테이블(repeating &lt;thead&gt;)</strong>과
+  페이지 하단에 걸친 요약 카드의 <strong><code>break-inside: avoid</code> 통째 이동</strong>이 필수입니다. Mixed English terms like <em>PaginationGeometryTable</em>,
+  <em>Font Subsetting</em>, and KRW amounts (₩4,850,000) must extract cleanly without mojibake.
+</p>
+
+<h2 class="section-heading">2. 분기별 상세 정산 원장 (Multi-Page Ledger Table with Repeating &lt;thead&gt;)</h2>
+
+<table class="ledger-table">
+  <thead>
+    <tr>
+      <th style="width: 14%;">코드</th>
+      <th style="width: 44%;">항목 및 상세 설명 (Line Item)</th>
+      <th style="width: 18%;">부서 / 구분</th>
+      <th class="num" style="width: 24%;">금액 (KRW)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>NC-001</td><td>코어 PDF 렌더링 클러스터 컴퓨트 (Seoul ap-northeast-2)</td><td>인프라 / Cloud</td><td class="num">₩12,400,000</td></tr>
+    <tr class="alt"><td>NC-002</td><td>한글 서브셋 폰트 파이프라인 검증 스토리지 (SSD Volume)</td><td>플랫폼 / Storage</td><td class="num">₩3,250,000</td></tr>
+    <tr><td>NC-003</td><td>Tailwind v4 CSS 캐스케이드 및 토큰 빌드 워커</td><td>프론트엔드 / CI</td><td class="num">₩2,180,000</td></tr>
+    <tr class="alt"><td>NC-004</td><td>Playwright Headless Chrome 픽셀 회귀 테스트 러너</td><td>QA / Harness</td><td class="num">₩4,620,000</td></tr>
+    <tr><td>NC-005</td><td>다국어 CJK 텍스트 셰이핑 및 줄바꿈 벤치마크 노드</td><td>코어 / Text</td><td class="num">₩5,100,000</td></tr>
+    <tr class="alt"><td>NC-006</td><td>엔터프라이즈 인보이스 대량 배치 생성 API 게이트웨이</td><td>서비스 / API</td><td class="num">₩8,740,000</td></tr>
+    <tr><td>NC-007</td><td>컨테이너 이미지 경량화(distroless) 빌드 캐시 서버</td><td>배포 / DevOps</td><td class="num">₩1,950,000</td></tr>
+    <tr class="alt"><td>NC-008</td><td>보안 감사 로그 아카이빙 및 암호화 저장소</td><td>보안 / SecOps</td><td class="num">₩3,890,000</td></tr>
+    <tr><td>NC-009</td><td>SVG 벡터 차트 변환 및 리포트 그래픽 처리 워커</td><td>문서 / Graphics</td><td class="num">₩2,760,000</td></tr>
+    <tr class="alt"><td>NC-010</td><td>실시간 웹훅 알림 및 정산서 PDF 이메일 발송 큐</td><td>메시징 / Queue</td><td class="num">₩2,340,000</td></tr>
+    <tr><td>NC-011</td><td>일본어/중국어/한국어 혼합 조판 품질 검증 데이터셋</td><td>국제화 / i18n</td><td class="num">₩1,820,000</td></tr>
+    <tr class="alt"><td>NC-012</td><td>고가용성 로드밸런서 및 TLS 종단 게이트웨이</td><td>네트워크 / Edge</td><td class="num">₩4,150,000</td></tr>
+    <tr><td>NC-013</td><td>정기 감사 백업 및 재해 복구 스냅샷 볼륨</td><td>인프라 / DR</td><td class="num">₩5,430,000</td></tr>
+    <tr class="alt"><td>NC-014</td><td>성능 프로파일링(Flamegraph) 및 메모리 추적 에이전트</td><td>관측 / APM</td><td class="num">₩2,980,000</td></tr>
+    <tr><td>NC-015</td><td>고객사 전용 화이트라벨 PDF 템플릿 렌더링 풀</td><td>서비스 / B2B</td><td class="num">₩6,800,000</td></tr>
+    <tr class="alt"><td>NC-016</td><td>대용량 회계 원장 20페이지 스트리밍 테스트 클러스터</td><td>코어 / Pagination</td><td class="num">₩4,920,000</td></tr>
+    <tr><td>NC-017</td><td>WOFF2 웹폰트 디코딩 및 캐시 프리워밍 워커</td><td>폰트 / Asset</td><td class="num">₩1,450,000</td></tr>
+    <tr class="alt"><td>NC-018</td><td>개발자 문서 포털 및 API 레퍼런스 정적 호스팅</td><td>문서 / Docs</td><td class="num">₩890,000</td></tr>
+    <tr><td>NC-019</td><td>자동화된 Poppler 교차 검증 및 ToUnicode 검사기</td><td>QA / Verify</td><td class="num">₩2,110,000</td></tr>
+    <tr class="alt"><td>NC-020</td><td>금융권 규정 준수 PDF/UA 태깅 테스트 베드</td><td>컴플라이언스</td><td class="num">₩3,750,000</td></tr>
+    <tr><td>NC-021</td><td>유럽/북미 리전 엣지 캐시 전송 트래픽 (CDN Egress)</td><td>네트워크 / CDN</td><td class="num">₩4,320,000</td></tr>
+    <tr class="alt"><td>NC-022</td><td>컨테이너 취약점 스캔 및 cargo-deny 라이선스 감사 CI</td><td>보안 / License</td><td class="num">₩1,240,000</td></tr>
+    <tr><td>NC-023</td><td>데이터베이스 읽기 전용 복제본 및 정산 집계 쿼리</td><td>데이터 / DB</td><td class="num">₩7,650,000</td></tr>
+    <tr class="alt"><td>NC-024</td><td>연말 결산 피크 트래픽 대비 오토스케일링 버퍼</td><td>인프라 / Scale</td><td class="num">₩9,410,000</td></tr>
+    <tr><td>NC-025</td><td>외부 회계 ERP 연동 배치 커넥터 및 검증 파이프라인</td><td>연동 / ERP</td><td class="num">₩5,280,000</td></tr>
+    <tr class="alt"><td>NC-026</td><td>기술 지원 SLA 전담 온콜 모니터링 및 장애 대응 시스템</td><td>운영 / SRE</td><td class="num">₩6,100,000</td></tr>
+    <tr><td>NC-027</td><td>커스텀 컬러 프로파일(sRGB / OKLCH) 캘리브레이션 도구</td><td>코어 / Color</td><td class="num">₩2,840,000</td></tr>
+    <tr class="alt"><td>NC-028</td><td>최종 통합 검증 및 릴리스 아티팩트 서명 인프라</td><td>릴리스 / Sign</td><td class="num">₩10,030,000</td></tr>
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="3">총 합계 (Total 28 Line Items — Grand Settlement)</td>
+      <td class="num">₩128,450,000</td>
+    </tr>
+  </tfoot>
+</table>
+
+<h2 class="section-heading">3. 페이지 분할 및 문단 줄 경계 검증 (Line-Boundary &amp; Break-Inside)</h2>
+<p>
+  아래 문단과 콜아웃 카드는 페이지 2 하단에서 페이지 3 경계에 걸치도록 배치되어 있습니다. 첫 번째 핵심 검증 사항은
+  인라인 텍스트 문단이 페이지 경계를 넘을 때 글자가 수평으로 반토막 나지 않고 반드시 <code>parley::Layout::lines()</code>의
+  정확한 줄 경계 사이에서만 분할되는지 확인하는 것입니다. 한글과 영문, 숫자(2026년 4분기 128,450,000원), 괄호 및 문장 부호가
+  모두 정상적인 베이스라인과 줄 간격을 유지한 채 자연스럽게 다음 페이지로 이어져야 합니다.
+</p>
+<p>
+  두 번째 검증 사항은 바로 아래에 위치한 <code>break-inside: avoid</code> 주의사항 카드입니다. 만약 현재 페이지의 잔여 높이가
+  카드 전체 높이보다 작다면 카드의 배경·테두리·텍스트가 두 페이지로 쪼개지지 않고 카드 블록 전체가 다음 페이지 상단으로
+  원자적(atomic)으로 이동해야 합니다.
+</p>
+
+<div class="callout-avoid">
+  <div class="callout-title">[중요 검증 블록] break-inside: avoid 원자적 페이지 이동 확인 (Atomic Block Push)</div>
+  <p class="callout-body">
+    이 카드 블록에는 <code>break-inside: avoid</code> 및 <code>page-break-inside: avoid</code>가 적용되어 있습니다.
+    페이지 경계 근처에 위치할 때 일부 텍스트만 이전 페이지에 남고 나머지가 다음 페이지로 밀리는 현상이 발생하면 안 되며,
+    amber 배경과 좌측 5px 강조 테두리 전체가 온전한 단일 직사각형으로 다음 페이지 상단에 배치되어야 합니다.
+  </p>
+  <p class="callout-body" style="margin-bottom:0;">
+    <strong>검증 체크포인트:</strong> (1) 카드 제목과 본문 전체가 동일 페이지에 위치할 것,
+    (2) 배경색 <code>oklch(0.96 0.04 85)</code> 및 테두리색 <code>oklch(0.72 0.15 70)</code>이 Chrome과 일치할 것,
+    (3) <code>pdftotext</code>에서 카드 문구가 깨짐 없이 추출될 것.
+  </p>
+</div>
+
+<section class="grid grid-cols-2 gap-3">
+  <div class="kpi-card">
+    <div class="kpi-label">검증 결론 A (Fragmentation Model)</div>
+    <p style="font-size:9pt; margin-bottom:0;">단일 <code>BaseDocument::resolve()</code> 결과에 대한 2단계 <code>PaginationGeometryTable</code> 순회로 줄 잘림 없는 정확한 분할이 가능합니다.</p>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">검증 결론 B (Vector &amp; Font Pipeline)</div>
+    <p style="font-size:9pt; margin-bottom:0;"><code>krilla 0.8.2</code> + <code>krilla-svg 0.8.1</code> 직접 방출로 한글 <code>/ToUnicode</code>와 벡터 SVG를 동시에 확보합니다.</p>
+  </div>
+</section>
+
+</body>
+</html>
