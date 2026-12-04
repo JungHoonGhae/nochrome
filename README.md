@@ -16,11 +16,11 @@
 ## Benchmarks
 
 <p align="center">
-  <img src="assets/speed-comparison.gif" alt="Side-by-side cold-start PDF speed comparison: nochrome vs Playwright (Chromium) vs WeasyPrint rendering the same 5-page HTML report" width="100%">
+  <img src="assets/speed-comparison.gif" alt="Side-by-side 1x real-time cold-start PDF speed comparison with rapid 30-page flipping: nochrome vs Playwright (Chromium) vs WeasyPrint rendering the same 30-page HTML report" width="100%">
 </p>
 
 <p align="center">
-  <sub><i>1x real-time · Same 5-page English HTML report (<a href="benchmarks/demo-report.html"><code>benchmarks/demo-report.html</code></a>) · Cold start: <code>nochrome</code> 0.024s (24.0 ms) vs Playwright (Chromium) 0.54s (541 ms) vs WeasyPrint 0.66s (663 ms) · Reproducible via <a href="benchmarks/record_speed_demo.mjs"><code>benchmarks/record_speed_demo.mjs</code></a></i></sub>
+  <sub><i>1x real-time · Same 30-page English HTML report (<a href="benchmarks/demo-report.html"><code>benchmarks/demo-report.html</code></a>) · Cold start: <code>nochrome</code> 0.123s (122.7 ms, 333 KB PDF, 1x) vs Playwright (Chromium) 0.82s (822 ms, 6.7x slower, 1,369 KB PDF) vs WeasyPrint 2.77s (2,766 ms, 23x slower, 246 KB PDF) · Reproducible via <a href="benchmarks/record_speed_demo.mjs"><code>benchmarks/record_speed_demo.mjs</code></a></i></sub>
 </p>
 
 <picture>
