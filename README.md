@@ -5,6 +5,8 @@
   <img src="assets/banner-light.svg" alt="nochrome: Zero-Chrome pure-Rust HTML and CSS to PDF engine" width="100%">
 </picture>
 
+**English** · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
+
 # HTML + modern CSS to PDF<br>at 69x the speed of headless Chrome
 
 `nochrome` renders static HTML5 and modern CSS (Flexbox, CSS Grid, Tailwind-style utilities, CSS variables, `@page` pagination, `@font-face` webfonts, SVG, and raster images) directly to vector PDFs without headless Chromium or Node.js. It compiles to a single `9.91 MiB` binary and a `14.8 MB` `FROM scratch` Docker image. Embed it as a Rust library or run it as a standalone CLI.
