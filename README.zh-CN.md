@@ -9,9 +9,9 @@
 
 # 将 HTML 与现代 CSS 渲染为 PDF<br>速度比无头 Chrome 快 69 倍
 
-`nochrome` 无需无头 Chromium 或 Node.js，即可将静态 HTML5 与现代 CSS（Flexbox、CSS Grid、Tailwind 风格工具类、CSS 变量、`@page` 分页、`@font-face` Web 字体、SVG 以及位图）直接渲染为矢量 PDF。它可编译为单个 `9.91 MiB` 二进制文件与 `14.8 MB` 的 `FROM scratch` Docker 镜像，既可作为 Rust 库嵌入，也可作为独立 CLI 运行。
+`nochrome` 无需无头 Chromium 或 Node.js，即可将静态 HTML5 与现代 CSS（Flexbox、CSS Grid、Tailwind 风格工具类、CSS 变量、`@page` 分页、`@font-face` Web 字体、SVG 以及位图）直接渲染为矢量 PDF。它可编译为单个 `9.91 MiB` 二进制文件与 `14.8 MB`（`linux/arm64`）或 `17.4 MB`（`linux/amd64`）的 `FROM scratch` Docker 镜像，既可作为 Rust 库嵌入，也可作为独立 CLI 运行。
 
-[基准测试](#基准测试) · [快速开始](#快速开始) · [Chrome 一致性](#chrome-一致性) · [技术栈](#技术栈) · [参与贡献](#参与贡献) · [许可证](#许可证)
+[基准测试](#基准测试) · [安装](#安装) · [快速开始](#快速开始) · [Chrome 一致性](#chrome-一致性) · [技术栈](#技术栈) · [参与贡献](#参与贡献) · [许可证](#许可证)
 
 </div>
 
@@ -62,10 +62,31 @@
 
 ## 为什么选择 nochrome
 
-- **无浏览器依赖的极致速度与体积。** 冷启动仅需 `7.30 ms`，热渲染单页发票仅需 `2.24 ms`，无需 Chromium 或 Node.js 运行时，即可打包为 `9.91 MiB` 单个二进制文件或 `14.8 MB` 的 `FROM scratch` 容器镜像。
+- **无浏览器依赖的极致速度与体积。** 冷启动仅需 `7.30 ms`，热渲染单页发票仅需 `2.24 ms`，无需 Chromium 或 Node.js 运行时，即可打包为 `9.91 MiB` 单个二进制文件或 `14.8 MB`（`linux/arm64`）至 `17.4 MB`（`linux/amd64`）的 `FROM scratch` 容器镜像。
 - **现代 CSS 支持与 Chrome 渲染一致性。** 支持 Flexbox、CSS Grid、Tailwind 风格工具类、CSS 变量、`@page` 页边距框、跨页重复 `<thead>`/`<tfoot>` 以及 `@font-face` UTF-8 字体子集化，经验证与 Chromium 145 的平均 MSSIM 达 `0.9865`。
 - **默认离线 SSRF 沙箱。** 除非显式开启，否则默认阻止所有远程网络请求，将本地资源严格限制在 `--base-dir` 目录内，并在主动启用远程请求时拒绝私网、回环、链路本地及 CGNAT IP 地址。
 - **可嵌入的 Rust 库与独立 CLI。** 可在 Rust 服务中直接链接 `nochrome-core`，也可通过独立 CLI 将 `stdin` 流式输出到 `stdout`，支持 `--json` 诊断输出与 `--strict` 警告门禁，工作区零 `unsafe` 代码。
+
+## 安装
+
+**将随下一个版本提供：** 以下 Homebrew、Docker（GHCR）与 crates.io 软件包将随 `v0.1.0` 之后的下一个版本发布。在此之前，这些命令会执行失败。
+
+```sh
+# Homebrew：macOS（Apple Silicon、Intel）与 Linux（x86_64、arm64）
+brew install JungHoonGhae/nochrome/nochrome
+
+# Docker：适用于 linux/amd64 与 linux/arm64 的 GHCR 镜像
+docker pull ghcr.io/junghoonghae/nochrome
+
+# crates.io：从源码构建 `nochrome` 二进制文件
+cargo install nochrome-cli --locked
+```
+
+**当前即可使用：** 使用 Rust 工具链从源码构建 CLI。
+
+```sh
+cargo install --git https://github.com/JungHoonGhae/nochrome nochrome-cli
+```
 
 ## 快速开始
 
@@ -92,7 +113,7 @@ docker build -f docker/Dockerfile.slim -t nochrome:slim .
 cat invoice.html | docker run --rm -i --network=none nochrome:slim - -o - --strict > invoice.pdf
 ```
 
-[`docker/Dockerfile.slim`](docker/Dockerfile.slim)（`14.8 MB`）在 `FROM scratch` 镜像中仅包含静态 musl 二进制文件，适合搭配 `@font-face` 或 `--font-dir` 使用。如需预置字体镜像，可使用 [`docker/Dockerfile.kr`](docker/Dockerfile.kr)（`21 MB`）。
+[`docker/Dockerfile.slim`](docker/Dockerfile.slim)（`linux/arm64` 为 `14.8 MB`，`linux/amd64` 为 `17.4 MB`）在 `FROM scratch` 镜像中仅包含静态 musl 二进制文件，适合搭配 `@font-face` 或 `--font-dir` 使用。如需预置字体镜像，可使用 [`docker/Dockerfile.kr`](docker/Dockerfile.kr)（`21 MB`）。
 
 ### Rust Crate
 
@@ -161,10 +182,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Crate | 可见性 | 职责 |
 |---|---|---|
-| `crates/nochrome-ir` | 内部（`publish = false`） | 纯 Rust 布局与分页中间表示（`LayoutDocument`、`PaginatedDocument`、`FontBlobRef`），零上游引擎依赖 |
-| `crates/nochrome-layout` | 内部（`publish = false`） | 隔离 `blitz-dom`/`blitz-html` `0.3.0-beta.6`、`stylo 0.24.0`、`taffy 0.16`、`parley 0.13`、`fontique 0.13` 与 `wuff 0.2.10` 的适配层 |
-| `crates/nochrome-paginate` | 内部（`publish = false`） | `@page` 纸张尺寸/页边距/页边距框（`@top-*`、`@bottom-*`）、`break-*`/`orphans`/`widows`、重复 `<thead>`、`<tfoot>` 以及折叠边框解析 |
-| `crates/nochrome-pdf` | 内部（`publish = false`） | 隔离 `krilla 0.8.2` + `krilla-svg 0.8.1`（`usvg 0.47`）的适配层、零拷贝 `Arc` 字体共享以及 `fvar`/`avar` 可变字体实例化 |
+| `crates/nochrome-ir` | 内部（作为 `nochrome-core` 的依赖发布） | 纯 Rust 布局与分页中间表示（`LayoutDocument`、`PaginatedDocument`、`FontBlobRef`），零上游引擎依赖 |
+| `crates/nochrome-layout` | 内部（作为 `nochrome-core` 的依赖发布） | 隔离 `blitz-dom`/`blitz-html` `0.3.0-beta.6`、`stylo 0.24.0`、`taffy 0.16`、`parley 0.13`、`fontique 0.13` 与 `wuff 0.2.10` 的适配层 |
+| `crates/nochrome-paginate` | 内部（作为 `nochrome-core` 的依赖发布） | `@page` 纸张尺寸/页边距/页边距框（`@top-*`、`@bottom-*`）、`break-*`/`orphans`/`widows`、重复 `<thead>`、`<tfoot>` 以及折叠边框解析 |
+| `crates/nochrome-pdf` | 内部（作为 `nochrome-core` 的依赖发布） | 隔离 `krilla 0.8.2` + `krilla-svg 0.8.1`（`usvg 0.47`）的适配层、零拷贝 `Arc` 字体共享以及 `fvar`/`avar` 可变字体实例化 |
 | `crates/nochrome-core` | 公开库 | 暴露 `Renderer`、`RendererConfig`、`RenderOptions`、`ResourcePolicy`、`ResourceLoader`、`RenderOutput`、`RenderError` 的统一门面 |
 | `crates/nochrome-cli` | 公开二进制（`nochrome`） | 支持 stdin/stdout `-` 流式传输、TTY 保护、`--json` 诊断、`--strict` 模式与 `0..=3` 退出码的 CLI 前端 |
 | `xtask` | 开发工具（`publish = false`） | Chromium 基线校验（`hayro` + Poppler 交叉验证）与文本完整性检查 |

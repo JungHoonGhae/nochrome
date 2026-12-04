@@ -9,9 +9,9 @@
 
 # HTML + modern CSS to PDF<br>at 69x the speed of headless Chrome
 
-`nochrome` renders static HTML5 and modern CSS (Flexbox, CSS Grid, Tailwind-style utilities, CSS variables, `@page` pagination, `@font-face` webfonts, SVG, and raster images) directly to vector PDFs without headless Chromium or Node.js. It compiles to a single `9.91 MiB` binary and a `14.8 MB` `FROM scratch` Docker image. Embed it as a Rust library or run it as a standalone CLI.
+`nochrome` renders static HTML5 and modern CSS (Flexbox, CSS Grid, Tailwind-style utilities, CSS variables, `@page` pagination, `@font-face` webfonts, SVG, and raster images) directly to vector PDFs without headless Chromium or Node.js. It compiles to a single `9.91 MiB` binary and a `FROM scratch` Docker image of `14.8 MB` (`linux/arm64`) or `17.4 MB` (`linux/amd64`). Embed it as a Rust library or run it as a standalone CLI.
 
-[Benchmarks](#benchmarks) · [Quickstart](#quickstart) · [Chrome parity](#chrome-parity) · [Built with](#built-with) · [Contributing](#contributing) · [License](#license)
+[Benchmarks](#benchmarks) · [Install](#install) · [Quickstart](#quickstart) · [Chrome parity](#chrome-parity) · [Built with](#built-with) · [Contributing](#contributing) · [License](#license)
 
 </div>
 
@@ -62,10 +62,31 @@ Note on 5-page report: WeasyPrint emits `WARNING: Ignored word-break: keep-all` 
 
 ## Why nochrome
 
-- **Zero-browser speed and footprint.** Cold-starts in `7.30 ms`, renders warm invoices in `2.24 ms`, and packs into a `9.91 MiB` binary or `14.8 MB` `FROM scratch` container with no Chromium or Node.js runtime.
+- **Zero-browser speed and footprint.** Cold-starts in `7.30 ms`, renders warm invoices in `2.24 ms`, and packs into a `9.91 MiB` binary or a `14.8 MB` (`linux/arm64`) to `17.4 MB` (`linux/amd64`) `FROM scratch` container with no Chromium or Node.js runtime.
 - **Modern CSS and Chrome parity.** Supports Flexbox, CSS Grid, Tailwind-style utilities, CSS variables, `@page` margin boxes, repeating `<thead>`/`<tfoot>`, and `@font-face` UTF-8 font subsetting, verified at `0.9865` mean MSSIM against Chromium 145.
 - **Offline SSRF sandbox by default.** Blocks remote network fetches unless explicitly enabled, confines local assets to `--base-dir`, and rejects private, loopback, link-local, and CGNAT IPs on opt-in remote requests.
 - **Embeddable Rust library and CLI.** Link `nochrome-core` directly in Rust services or stream `stdin` to `stdout` through the standalone CLI with `--json` diagnostics, `--strict` warning gates, and zero `unsafe` workspace code.
+
+## Install
+
+**Coming with the next release:** the Homebrew, Docker (GHCR), and crates.io packages below are published with the next release after `v0.1.0`. Until then these commands fail.
+
+```sh
+# Homebrew: macOS (Apple Silicon, Intel) and Linux (x86_64, arm64)
+brew install JungHoonGhae/nochrome/nochrome
+
+# Docker: GHCR image for linux/amd64 and linux/arm64
+docker pull ghcr.io/junghoonghae/nochrome
+
+# crates.io: builds the `nochrome` binary from source
+cargo install nochrome-cli --locked
+```
+
+**Works today:** build the CLI from source with a Rust toolchain.
+
+```sh
+cargo install --git https://github.com/JungHoonGhae/nochrome nochrome-cli
+```
 
 ## Quickstart
 
@@ -92,7 +113,7 @@ docker build -f docker/Dockerfile.slim -t nochrome:slim .
 cat invoice.html | docker run --rm -i --network=none nochrome:slim - -o - --strict > invoice.pdf
 ```
 
-[`docker/Dockerfile.slim`](docker/Dockerfile.slim) (`14.8 MB`) ships the static musl binary on `FROM scratch` for use with `@font-face` or `--font-dir`. An optional pre-bundled font image is also available under [`docker/Dockerfile.kr`](docker/Dockerfile.kr) (`21 MB`).
+[`docker/Dockerfile.slim`](docker/Dockerfile.slim) (`14.8 MB` on `linux/arm64`, `17.4 MB` on `linux/amd64`) ships the static musl binary on `FROM scratch` for use with `@font-face` or `--font-dir`. An optional pre-bundled font image is also available under [`docker/Dockerfile.kr`](docker/Dockerfile.kr) (`21 MB`).
 
 ### Rust crate
 
@@ -161,10 +182,10 @@ Verified root causes on the 3 fixtures below `0.9850` MSSIM:
 
 | Crate | Visibility | Role |
 |---|---|---|
-| `crates/nochrome-ir` | Internal (`publish = false`) | Pure Rust layout and pagination IR (`LayoutDocument`, `PaginatedDocument`, `FontBlobRef`) with zero upstream engine dependencies |
-| `crates/nochrome-layout` | Internal (`publish = false`) | Adapter boundary to `blitz-dom`/`blitz-html` `0.3.0-beta.6`, `stylo 0.24.0`, `taffy 0.16`, `parley 0.13`, `fontique 0.13`, and `wuff 0.2.10` |
-| `crates/nochrome-paginate` | Internal (`publish = false`) | `@page` sizing/margins/margin boxes (`@top-*`, `@bottom-*`), `break-*`/`orphans`/`widows`, repeating `<thead>`, `<tfoot>`, and collapsed border resolution |
-| `crates/nochrome-pdf` | Internal (`publish = false`) | Adapter boundary to `krilla 0.8.2` + `krilla-svg 0.8.1` (`usvg 0.47`), zero-copy `Arc` font sharing, and `fvar`/`avar` variable font instantiation |
+| `crates/nochrome-ir` | Internal (published for `nochrome-core`) | Pure Rust layout and pagination IR (`LayoutDocument`, `PaginatedDocument`, `FontBlobRef`) with zero upstream engine dependencies |
+| `crates/nochrome-layout` | Internal (published for `nochrome-core`) | Adapter boundary to `blitz-dom`/`blitz-html` `0.3.0-beta.6`, `stylo 0.24.0`, `taffy 0.16`, `parley 0.13`, `fontique 0.13`, and `wuff 0.2.10` |
+| `crates/nochrome-paginate` | Internal (published for `nochrome-core`) | `@page` sizing/margins/margin boxes (`@top-*`, `@bottom-*`), `break-*`/`orphans`/`widows`, repeating `<thead>`, `<tfoot>`, and collapsed border resolution |
+| `crates/nochrome-pdf` | Internal (published for `nochrome-core`) | Adapter boundary to `krilla 0.8.2` + `krilla-svg 0.8.1` (`usvg 0.47`), zero-copy `Arc` font sharing, and `fvar`/`avar` variable font instantiation |
 | `crates/nochrome-core` | Public library | Deep facade exposing `Renderer`, `RendererConfig`, `RenderOptions`, `ResourcePolicy`, `ResourceLoader`, `RenderOutput`, and `RenderError` |
 | `crates/nochrome-cli` | Public binary (`nochrome`) | CLI frontend with stdin/stdout `-` streaming, TTY guards, `--json` diagnostics, `--strict` mode, and exit codes `0..=3` |
 | `xtask` | Dev tool (`publish = false`) | Chromium baseline verification (`hayro` + Poppler cross-check) and text integrity checks |
