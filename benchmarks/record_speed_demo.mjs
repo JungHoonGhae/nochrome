@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -12,7 +12,8 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 
 const TMP_DIR = "/tmp/nochrome-speed-demo";
 const FRAMES_DIR = path.join(TMP_DIR, "frames");
-const QA_DIR = path.join(TMP_DIR, "qa");
+const PAGES_DIR = path.join(TMP_DIR, "pages");
+const VERIFY_DIR = "/tmp/nochrome-gif-verify";
 const METRICS_PATH = path.join(TMP_DIR, "metrics.json");
 
 const HTML_PATH = path.join(ROOT_DIR, "benchmarks", "demo-report.html");
@@ -22,11 +23,13 @@ const WEASYPRINT_DOCKERFILE_DIR = path.join(ROOT_DIR, "benchmarks", "docker", "w
 const WEASYPRINT_IMAGE = "nochrome-bench-weasyprint:local";
 const OUT_GIF = path.join(ROOT_DIR, "assets", "speed-comparison.gif");
 
-const WIDTH = 1000;
-const HEIGHT = 540;
+const WIDTH = 1080;
+const HEIGHT = 580;
 const FPS = 20;
-const HOLD_SECONDS = 2.2;
-const EXPECTED_PAGES = 5;
+const FLIP_STEP_SEC = 0.10;
+const HOLD_SECONDS = 1.6;
+const EXPECTED_PAGES = 30;
+const MAX_GIF_BYTES = 2_500_000;
 
 function resolvePlaywright() {
   const candidates = [];
@@ -105,15 +108,28 @@ function runTimedColdRuns(label, fn, warmup = 1, runs = 3) {
   return { p50Ms, samplesMs };
 }
 
-function rasterizePage1(pdfPath, prefix) {
-  execFileSync("pdftoppm", ["-png", "-r", "150", "-f", "1", "-l", "1", pdfPath, prefix], {
+function rasterizeAllPages(pdfPath, outDir, expectedPages) {
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  execFileSync("pdftoppm", ["-png", "-r", "96", pdfPath, path.join(outDir, "page")], {
     stdio: "pipe",
   });
-  const candidates = [`${prefix}-1.png`, `${prefix}-01.png`, `${prefix}-001.png`];
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
+
+  const files = fs
+    .readdirSync(outDir)
+    .filter((f) => /^page-\d+\.png$/.test(f))
+    .sort((a, b) => {
+      const na = Number(a.match(/-(\d+)\.png$/)[1]);
+      const nb = Number(b.match(/-(\d+)\.png$/)[1]);
+      return na - nb;
+    });
+
+  if (files.length !== expectedPages) {
+    throw new Error(
+      `Expected ${expectedPages} rasterized PNGs in ${outDir}, got ${files.length}`
+    );
   }
-  throw new Error(`Could not find rasterized page 1 PNG with prefix ${prefix}`);
+  return files.map((f) => path.relative(TMP_DIR, path.join(outDir, f)));
 }
 
 function runBenchmarks() {
@@ -131,7 +147,7 @@ function runBenchmarks() {
 
   fs.rmSync(TMP_DIR, { recursive: true, force: true });
   fs.mkdirSync(FRAMES_DIR, { recursive: true });
-  fs.mkdirSync(QA_DIR, { recursive: true });
+  fs.mkdirSync(PAGES_DIR, { recursive: true });
 
   const ncPdf = path.join(TMP_DIR, "out-nochrome.pdf");
   const pwPdf = path.join(TMP_DIR, "out-playwright.pdf");
@@ -192,20 +208,27 @@ function runBenchmarks() {
       );
     }
     const pdfBytes = fs.statSync(item.pdf).size;
-    const pngPath = rasterizePage1(item.pdf, path.join(TMP_DIR, `page1-${item.key}`));
+    const pagePngPaths = rasterizeAllPages(
+      item.pdf,
+      path.join(PAGES_DIR, item.key),
+      EXPECTED_PAGES
+    );
     engines[item.key] = {
       p50Ms: item.timing.p50Ms,
       samplesMs: item.timing.samplesMs,
       pages,
       pdfBytes,
       pdfPath: item.pdf,
-      page1PngPath: pngPath,
+      pagePngPaths,
     };
   }
 
   const maxMs = Math.max(engines.nochrome.p50Ms, engines.playwright.p50Ms, engines.weasyprint.p50Ms);
-  const speedFactor = maxMs <= 5000 ? 1 : Math.ceil(maxMs / 4500);
-  const playbackLabel = speedFactor === 1 ? "1x real-time" : `${speedFactor}x speed`;
+  const speedFactor = 1;
+  const playbackLabel = "1x real-time";
+  if (maxMs > 6000) {
+    console.warn(`Warning: slowest engine took ${maxMs} ms (> 6000 ms) at 1x real-time.`);
+  }
 
   const metrics = {
     generatedAt: new Date().toISOString(),
@@ -215,6 +238,7 @@ function runBenchmarks() {
     speedFactor,
     playbackLabel,
     fps: FPS,
+    flipStepSec: FLIP_STEP_SEC,
     holdSeconds: HOLD_SECONDS,
     engines,
   };
@@ -225,10 +249,18 @@ function runBenchmarks() {
 }
 
 function formatTimerDisplay(ms) {
-  if (ms < 100) {
+  if (ms < 200) {
     return `${(ms / 1000).toFixed(3)}s`;
   }
   return `${(ms / 1000).toFixed(2)}s`;
+}
+
+function formatMultiplier(otherMs, ncMs) {
+  const ratio = otherMs / ncMs;
+  if (ratio >= 10) {
+    return `${Math.round(ratio)}x slower`;
+  }
+  return `${ratio.toFixed(1)}x slower`;
 }
 
 function buildStageHtml(metrics) {
@@ -236,16 +268,11 @@ function buildStageHtml(metrics) {
   const pw = metrics.engines.playwright;
   const wp = metrics.engines.weasyprint;
 
-  const ncDataUri = `data:image/png;base64,${fs.readFileSync(nc.page1PngPath).toString("base64")}`;
-  const pwDataUri = `data:image/png;base64,${fs.readFileSync(pw.page1PngPath).toString("base64")}`;
-  const wpDataUri = `data:image/png;base64,${fs.readFileSync(wp.page1PngPath).toString("base64")}`;
-
-  const pwMult = Math.round(pw.p50Ms / nc.p50Ms);
-  const wpMult = Math.round(wp.p50Ms / nc.p50Ms);
-
   const payload = {
     maxSec: metrics.maxMs / 1000,
     playbackLabel: metrics.playbackLabel,
+    flipStepSec: metrics.flipStepSec,
+    expectedPages: metrics.expectedPages,
     engines: [
       {
         id: "nochrome",
@@ -257,10 +284,10 @@ function buildStageHtml(metrics) {
         multLabel: "Fastest · 1x",
         accent: true,
         pages: nc.pages,
-        kb: Math.round(nc.pdfBytes / 1024),
-        imgSrc: ncDataUri,
+        kb: Math.round(nc.pdfBytes / 1024).toLocaleString("en-US"),
+        pagePngPaths: nc.pagePngPaths,
         stages: [
-          [0, "Rendering PDF..."],
+          [0, `Rendering ${nc.pages} pages...`],
         ],
       },
       {
@@ -269,15 +296,16 @@ function buildStageHtml(metrics) {
         cmd: "$ node bench-playwright.mjs demo-report.html",
         durationSec: pw.p50Ms / 1000,
         finalTimer: formatTimerDisplay(pw.p50Ms),
-        subMs: `${Math.round(pw.p50Ms)} ms`,
-        multLabel: `${pwMult}x slower`,
+        subMs: `${Math.round(pw.p50Ms).toLocaleString("en-US")} ms`,
+        multLabel: formatMultiplier(pw.p50Ms, nc.p50Ms),
         accent: false,
         pages: pw.pages,
-        kb: Math.round(pw.pdfBytes / 1024),
-        imgSrc: pwDataUri,
+        kb: Math.round(pw.pdfBytes / 1024).toLocaleString("en-US"),
+        pagePngPaths: pw.pagePngPaths,
         stages: [
           [0, "Launching Chromium..."],
-          [0.62, "Printing 5 pages..."],
+          [0.40, "Loading HTML & CSS..."],
+          [0.70, `Printing ${pw.pages} pages...`],
         ],
       },
       {
@@ -286,15 +314,16 @@ function buildStageHtml(metrics) {
         cmd: "$ docker run weasyprint demo-report.html",
         durationSec: wp.p50Ms / 1000,
         finalTimer: formatTimerDisplay(wp.p50Ms),
-        subMs: `${Math.round(wp.p50Ms)} ms`,
-        multLabel: `${wpMult}x slower`,
+        subMs: `${Math.round(wp.p50Ms).toLocaleString("en-US")} ms`,
+        multLabel: formatMultiplier(wp.p50Ms, nc.p50Ms),
         accent: false,
         pages: wp.pages,
-        kb: Math.round(wp.pdfBytes / 1024),
-        imgSrc: wpDataUri,
+        kb: Math.round(wp.pdfBytes / 1024).toLocaleString("en-US"),
+        pagePngPaths: wp.pagePngPaths,
         stages: [
           [0, "Starting Docker + Python..."],
-          [0.32, "Laying out 5 pages..."],
+          [0.22, "Running WeasyPrint..."],
+          [0.55, `Paginating ${wp.pages} pages...`],
         ],
       },
     ],
@@ -324,7 +353,7 @@ function buildStageHtml(metrics) {
     padding: 14px 16px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 11px;
     background: #0D1117;
   }
   .header {
@@ -384,14 +413,22 @@ function buildStageHtml(metrics) {
     background: #0D1117;
     border: 1px solid #30363D;
     border-radius: 9999px;
-    padding: 4px 11px;
-    min-width: 132px;
+    padding: 4px 12px;
+    min-width: 178px;
     text-align: center;
+  }
+  .elapsed-pill.locked {
+    border-color: #238636;
+    background: #12261E;
+    color: #3FB950;
   }
   .elapsed-label {
     color: #8B949E;
     font-weight: 500;
-    margin-right: 4px;
+    margin-right: 5px;
+  }
+  .elapsed-pill.locked .elapsed-label {
+    color: #7EE787;
   }
   .columns {
     flex: 1;
@@ -404,10 +441,10 @@ function buildStageHtml(metrics) {
     background: #161B22;
     border: 1px solid #30363D;
     border-radius: 10px;
-    padding: 12px 12px 10px 12px;
+    padding: 11px 12px 9px 12px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
     position: relative;
     overflow: hidden;
   }
@@ -428,11 +465,11 @@ function buildStageHtml(metrics) {
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    height: 24px;
+    height: 22px;
     flex-shrink: 0;
   }
   .col-title {
-    font-size: 14px;
+    font-size: 14.5px;
     font-weight: 700;
     color: #F0F6FC;
     white-space: nowrap;
@@ -461,7 +498,7 @@ function buildStageHtml(metrics) {
     background: #0D1117;
     border: 1px solid #21262D;
     border-radius: 6px;
-    padding: 5px 8px;
+    padding: 4px 8px;
     font-family: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
     font-size: 10px;
     color: #B1BAC4;
@@ -475,7 +512,7 @@ function buildStageHtml(metrics) {
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    height: 30px;
+    height: 28px;
     flex-shrink: 0;
   }
   .timer-group {
@@ -516,7 +553,7 @@ function buildStageHtml(metrics) {
     border: 1px solid #9A4A18;
   }
   .mult-badge.slower-mid {
-    color: #B1BAC4;
+    color: #C9D1D9;
     background: #21262D;
     border: 1px solid #30363D;
   }
@@ -539,6 +576,7 @@ function buildStageHtml(metrics) {
     position: absolute;
     top: 0;
     left: 0;
+    width: 0%;
   }
   .preview-well {
     flex: 1;
@@ -550,12 +588,12 @@ function buildStageHtml(metrics) {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 8px;
-    gap: 5px;
+    padding: 7px 8px;
+    gap: 6px;
   }
   .wireframe {
-    width: 178px;
-    height: 252px;
+    width: 202px;
+    height: 286px;
     background: #12171F;
     border: 1.5px dashed #30363D;
     border-radius: 3px;
@@ -567,8 +605,8 @@ function buildStageHtml(metrics) {
     padding: 12px;
   }
   .spinner-svg {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
   }
   .stage-label {
     font-size: 11.5px;
@@ -577,28 +615,67 @@ function buildStageHtml(metrics) {
     text-align: center;
   }
   .pdf-sheet {
-    width: 178px;
-    height: 252px;
+    width: 202px;
+    height: 286px;
     background: #FFFFFF;
     border-radius: 3px;
     border: 1px solid #30363D;
+    box-shadow: 3px 3px 0 #1E242C, 4px 4px 0 #30363D;
     overflow: hidden;
     display: none;
     align-items: center;
     justify-content: center;
+    position: relative;
   }
   .pdf-sheet img {
-    width: 178px;
-    height: 252px;
-    display: block;
+    width: 202px;
+    height: 286px;
+    display: none;
     object-fit: contain;
+  }
+  .pdf-sheet img.active {
+    display: block;
+  }
+  .page-strip {
+    width: 202px;
+    height: 5px;
+    display: grid;
+    grid-template-columns: repeat(${metrics.expectedPages}, 1fr);
+    gap: 1px;
+    flex-shrink: 0;
+  }
+  .page-seg {
+    height: 5px;
+    background: #21262D;
+    border-radius: 1px;
+  }
+  .page-seg.lit-accent {
+    background: #FB853B;
+  }
+  .page-seg.lit-green {
+    background: #3FB950;
   }
   .pdf-meta {
     font-family: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
-    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    font-size: 10.2px;
     color: #8B949E;
-    height: 14px;
-    line-height: 14px;
+    height: 16px;
+    line-height: 16px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .pdf-meta .page-counter-accent {
+    color: #FB853B;
+    font-weight: 700;
+  }
+  .pdf-meta .page-counter-green {
+    color: #3FB950;
+    font-weight: 700;
+  }
+  .pdf-meta .page-complete {
+    color: #3FB950;
+    font-weight: 700;
   }
 </style>
 </head>
@@ -607,12 +684,12 @@ function buildStageHtml(metrics) {
     <div class="header">
       <div class="header-left">
         <div class="brand-mark"></div>
-        <span class="header-title">Same 5-page HTML report → PDF</span>
+        <span class="header-title">Same ${metrics.expectedPages}-page HTML report → PDF</span>
         <span class="header-sub">(cold start)</span>
       </div>
       <div class="header-right">
         <span class="rate-pill" id="rate-pill"></span>
-        <span class="elapsed-pill"><span class="elapsed-label">Elapsed</span><span id="master-timer">0.00s</span></span>
+        <span class="elapsed-pill" id="elapsed-pill"><span class="elapsed-label" id="master-label">Elapsed</span><span id="master-timer">0.00s</span></span>
       </div>
     </div>
 
@@ -633,6 +710,11 @@ function buildStageHtml(metrics) {
     const multClass = eng.id === "nochrome"
       ? "fastest"
       : (eng.id === "weasyprint" ? "slower-high" : "slower-mid");
+
+    const imgsHtml = eng.pagePngPaths
+      .map((src, idx) => \`<img src="\${src}" alt="\${eng.title} page \${idx + 1}">\`)
+      .join("");
+    const segsHtml = Array.from({ length: eng.pages }, () => '<span class="page-seg"></span>').join("");
 
     col.innerHTML = \`
       <div class="col-top">
@@ -659,12 +741,16 @@ function buildStageHtml(metrics) {
           <div class="stage-label" id="stage-\${eng.id}">Starting...</div>
         </div>
         <div class="pdf-sheet" id="sheet-\${eng.id}">
-          <img src="\${eng.imgSrc}" alt="\${eng.title} page 1">
+          \${imgsHtml}
         </div>
+        <div class="page-strip" id="strip-\${eng.id}">\${segsHtml}</div>
         <div class="pdf-meta" id="meta-\${eng.id}">Waiting for output...</div>
       </div>
     \`;
     columnsEl.appendChild(col);
+
+    const sheetEl = col.querySelector("#sheet-" + eng.id);
+    const stripEl = col.querySelector("#strip-" + eng.id);
 
     refs[eng.id] = {
       eng,
@@ -676,16 +762,27 @@ function buildStageHtml(metrics) {
       wire: col.querySelector("#wire-" + eng.id),
       spin: col.querySelector("#spin-" + eng.id),
       stage: col.querySelector("#stage-" + eng.id),
-      sheet: col.querySelector("#sheet-" + eng.id),
+      sheet: sheetEl,
+      imgs: Array.from(sheetEl.querySelectorAll("img")),
+      segs: Array.from(stripEl.querySelectorAll(".page-seg")),
       meta: col.querySelector("#meta-" + eng.id),
     };
   }
 
+  const elapsedPillEl = document.getElementById("elapsed-pill");
+  const masterLabelEl = document.getElementById("master-label");
   const masterTimerEl = document.getElementById("master-timer");
 
   window.setFrameTime = function(tSimSec) {
-    const clampedMaster = Math.min(tSimSec, CONFIG.maxSec);
-    masterTimerEl.textContent = clampedMaster.toFixed(2) + "s";
+    if (tSimSec >= CONFIG.maxSec) {
+      elapsedPillEl.classList.add("locked");
+      masterLabelEl.textContent = "All rendered";
+      masterTimerEl.textContent = CONFIG.maxSec.toFixed(2) + "s ✓";
+    } else {
+      elapsedPillEl.classList.remove("locked");
+      masterLabelEl.textContent = "Elapsed";
+      masterTimerEl.textContent = tSimSec.toFixed(2) + "s";
+    }
 
     for (const eng of CONFIG.engines) {
       const r = refs[eng.id];
@@ -705,7 +802,35 @@ function buildStageHtml(metrics) {
 
         r.wire.style.display = "none";
         r.sheet.style.display = "flex";
-        r.meta.textContent = "Page 1 of " + eng.pages + " · " + eng.kb + " KB PDF";
+
+        const elapsedAfterDone = tSimSec - eng.durationSec;
+        const rawIdx = Math.floor((elapsedAfterDone + 1e-6) / CONFIG.flipStepSec);
+        const pageIdx = Math.min(eng.pages - 1, Math.max(0, rawIdx));
+        const pageNum = pageIdx + 1;
+        const flipComplete = rawIdx >= eng.pages - 1;
+
+        for (let i = 0; i < r.imgs.length; i++) {
+          if (i === pageIdx) {
+            r.imgs[i].classList.add("active");
+          } else {
+            r.imgs[i].classList.remove("active");
+          }
+        }
+
+        const segClass = eng.accent ? "page-seg lit-accent" : "page-seg lit-green";
+        for (let i = 0; i < r.segs.length; i++) {
+          r.segs[i].className = i <= pageIdx ? segClass : "page-seg";
+        }
+
+        if (flipComplete) {
+          r.meta.innerHTML =
+            '<span class="page-complete">All ' + eng.pages + "/" + eng.pages + " pages complete ✓</span> · " + eng.kb + " KB PDF";
+        } else {
+          const counterCls = eng.accent ? "page-counter-accent" : "page-counter-green";
+          const padNum = String(pageNum).padStart(2, "0");
+          r.meta.innerHTML =
+            '<span class="' + counterCls + '">Page ' + padNum + " / " + eng.pages + "</span> · " + eng.kb + " KB PDF";
+        }
       } else {
         r.badge.textContent = "Running";
         r.badge.className = "status-badge running";
@@ -714,16 +839,19 @@ function buildStageHtml(metrics) {
         r.sub.textContent = "";
         r.mult.classList.remove("visible");
 
-        const cycle = (tSimSec * 0.85) % 1;
-        const leftPct = Math.round((-28 + cycle * 128) * 10) / 10;
-        r.bar.style.left = leftPct + "%";
-        r.bar.style.width = "28%";
+        const pct = Math.min(98, Math.max(2, (tSimSec / eng.durationSec) * 100));
+        r.bar.style.left = "0%";
+        r.bar.style.width = pct.toFixed(1) + "%";
         r.bar.style.background = eng.accent ? "#FB853B" : "#D29922";
 
         r.wire.style.display = "flex";
         r.sheet.style.display = "none";
         const angle = (tSimSec * 360) % 360;
         r.spin.style.transform = "rotate(" + angle.toFixed(1) + "deg)";
+
+        for (let i = 0; i < r.segs.length; i++) {
+          r.segs[i].className = "page-seg";
+        }
 
         const ratio = tSimSec / eng.durationSec;
         let stageText = eng.stages[0][1];
@@ -744,7 +872,6 @@ async function renderFramesAndGif(metrics) {
   assertToolExists("ffmpeg");
   fs.rmSync(FRAMES_DIR, { recursive: true, force: true });
   fs.mkdirSync(FRAMES_DIR, { recursive: true });
-  fs.mkdirSync(QA_DIR, { recursive: true });
   fs.mkdirSync(path.dirname(OUT_GIF), { recursive: true });
 
   const stageHtml = buildStageHtml(metrics);
@@ -758,20 +885,22 @@ async function renderFramesAndGif(metrics) {
   });
 
   const maxSec = metrics.maxMs / 1000;
+  const flipTotalSec = (metrics.expectedPages - 1) * metrics.flipStepSec;
+  const totalActiveSec = maxSec + flipTotalSec;
   const dtSim = metrics.speedFactor / FPS;
   const simTimes = [];
-  for (let t = 0; t < maxSec; t += dtSim) {
-    simTimes.push(t);
+  for (let t = 0; t < totalActiveSec; t += dtSim) {
+    simTimes.push(Number(t.toFixed(4)));
   }
-  // Ensure an exact frame at completion if the last step wasn't right on maxSec
-  if (simTimes.length === 0 || maxSec - simTimes[simTimes.length - 1] > 1e-6) {
-    simTimes.push(maxSec);
+  if (simTimes.length === 0 || totalActiveSec - simTimes[simTimes.length - 1] > 1e-6) {
+    simTimes.push(Number(totalActiveSec.toFixed(4)));
   }
-  // If t=0 happened to finish nochrome immediately only if duration == 0, impossible; still ensure clean start.
   const holdFrames = Math.round(HOLD_SECONDS * FPS);
 
   console.log(
-    `Rendering ${simTimes.length} active frames + ${holdFrames} hold frames at ${FPS} fps (${metrics.playbackLabel})...`
+    `Rendering ${simTimes.length} active frames + ${holdFrames} hold frames at ${FPS} fps (${metrics.playbackLabel}, total ${(
+      (simTimes.length + holdFrames) / FPS
+    ).toFixed(2)}s)...`
   );
 
   try {
@@ -779,8 +908,13 @@ async function renderFramesAndGif(metrics) {
       viewport: { width: WIDTH, height: HEIGHT },
       deviceScaleFactor: 1,
     });
-    await page.setContent(stageHtml, { waitUntil: "load" });
-    await page.evaluate(() => document.fonts.ready);
+    await page.goto(pathToFileURL(stagePath).toString(), { waitUntil: "load" });
+    await page.evaluate(() =>
+      Promise.all([
+        document.fonts.ready,
+        ...Array.from(document.images).map((img) => img.decode().catch(() => {})),
+      ])
+    );
 
     let frameIdx = 0;
     for (const t of simTimes) {
@@ -790,7 +924,6 @@ async function renderFramesAndGif(metrics) {
       frameIdx++;
     }
 
-    // Hold completed frame for HOLD_SECONDS by copying the final completed frame
     const finalCompletedFrame = path.join(
       FRAMES_DIR,
       `frame_${String(frameIdx - 1).padStart(4, "0")}.png`
@@ -804,15 +937,18 @@ async function renderFramesAndGif(metrics) {
     await browser.close();
   }
 
-  encodeGif(192);
-  let gifBytes = fs.statSync(OUT_GIF).size;
-  if (gifBytes > 1_900_000) {
-    console.log(`GIF size ${gifBytes} bytes > 1.9 MB; retrying with max_colors=128...`);
-    encodeGif(128);
+  let gifBytes = Infinity;
+  for (const colors of [224, 160, 128, 96]) {
+    encodeGif(colors);
     gifBytes = fs.statSync(OUT_GIF).size;
+    console.log(`Encoded GIF with max_colors=${colors}: ${gifBytes} bytes (${(gifBytes / 1024).toFixed(1)} KB)`);
+    if (gifBytes <= MAX_GIF_BYTES) break;
   }
-  console.log(`Generated ${OUT_GIF} (${gifBytes} bytes, ${(gifBytes / 1024).toFixed(1)} KB)`);
-  extractQaFrames(metrics);
+  if (gifBytes > MAX_GIF_BYTES) {
+    throw new Error(`GIF size ${gifBytes} exceeds budget ${MAX_GIF_BYTES} bytes`);
+  }
+
+  extractQaFrames(metrics, totalActiveSec);
 }
 
 function encodeGif(maxColors) {
@@ -828,7 +964,7 @@ function encodeGif(maxColors) {
       "-i",
       framePattern,
       "-vf",
-      `palettegen=max_colors=${maxColors}:stats_mode=full`,
+      `palettegen=max_colors=${maxColors}:stats_mode=diff`,
       palettePath,
     ],
     { stdio: "pipe" }
@@ -845,7 +981,7 @@ function encodeGif(maxColors) {
       "-i",
       palettePath,
       "-lavfi",
-      "paletteuse=dither=sierra2_4a",
+      "paletteuse=dither=sierra2_4a:diff_mode=rectangle",
       "-loop",
       "0",
       OUT_GIF,
@@ -854,35 +990,44 @@ function encodeGif(maxColors) {
   );
 }
 
-function extractQaFrames(metrics) {
-  fs.rmSync(QA_DIR, { recursive: true, force: true });
-  fs.mkdirSync(QA_DIR, { recursive: true });
+function extractQaFrames(metrics, totalActiveSec) {
+  fs.rmSync(VERIFY_DIR, { recursive: true, force: true });
+  fs.mkdirSync(VERIFY_DIR, { recursive: true });
 
-  const ncRealSec = (metrics.engines.nochrome.p50Ms / 1000) / metrics.speedFactor;
-  const pwRealSec = (metrics.engines.playwright.p50Ms / 1000) / metrics.speedFactor;
-  const wpRealSec = (metrics.engines.weasyprint.p50Ms / 1000) / metrics.speedFactor;
-  const maxRealSec = (metrics.maxMs / 1000) / metrics.speedFactor;
-
-  const pwOrMid = wpRealSec - pwRealSec >= 0.06
-    ? { name: "qa_3_playwright_done.png", t: pwRealSec + 0.02 }
-    : { name: "qa_3_pre_finish.png", t: Math.max(0.05, maxRealSec - 0.05) };
+  const ncSec = metrics.engines.nochrome.p50Ms / 1000;
+  const pwSec = metrics.engines.playwright.p50Ms / 1000;
+  const wpSec = metrics.engines.weasyprint.p50Ms / 1000;
+  const flipTotalSec = (metrics.expectedPages - 1) * metrics.flipStepSec;
 
   const points = [
-    { name: "qa_1_nochrome_done.png", t: Math.max(0.05, ncRealSec + 0.05) },
-    { name: "qa_2_mid_race.png", t: Math.max(0.10, (ncRealSec + pwRealSec) / 2) },
-    pwOrMid,
-    { name: "qa_4_final_hold.png", t: maxRealSec + 0.5 },
+    { name: "01_start.png", t: 0.0 },
+    { name: "02_nochrome_done_flip_early.png", t: ncSec + 0.20 },
+    {
+      name: "03_nochrome_flip_mid_others_running.png",
+      t: Math.max(ncSec + 0.35, Math.min(pwSec - 0.08, (ncSec + pwSec) / 2)),
+    },
+    { name: "04_playwright_done_flip_early.png", t: pwSec + 0.25 },
+    {
+      name: "05_nochrome_late_pw_flipping_wp_running.png",
+      t: Math.max(pwSec + 0.45, wpSec - 0.15),
+    },
+    {
+      name: "06_weasyprint_done_nc_complete.png",
+      t: Math.max(wpSec + 0.25, ncSec + flipTotalSec + 0.05),
+    },
+    { name: "07_weasyprint_flip_late.png", t: wpSec + flipTotalSec * 0.72 },
+    { name: "08_final_hold.png", t: totalActiveSec + 0.60 },
   ];
 
   for (const pt of points) {
-    const outPng = path.join(QA_DIR, pt.name);
+    const outPng = path.join(VERIFY_DIR, pt.name);
     execFileSync(
       "ffmpeg",
       ["-y", "-ss", pt.t.toFixed(3), "-i", OUT_GIF, "-frames:v", "1", outPng],
       { stdio: "pipe" }
     );
   }
-  console.log(`Extracted ${points.length} QA frames into ${QA_DIR}`);
+  console.log(`Extracted ${points.length} verification frames into ${VERIFY_DIR}`);
 }
 
 async function main() {
