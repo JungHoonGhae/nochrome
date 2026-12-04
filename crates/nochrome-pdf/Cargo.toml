@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-publish = false
+repository.workspace = true
+readme.workspace = true
+description = "Internal PDF writer (krilla, font subsetting, SVG) for nochrome; depend on nochrome-core instead"
+keywords = ["nochrome", "pdf", "fonts", "svg"]
+categories = ["rendering", "graphics"]
 
 [lints]
 workspace = true

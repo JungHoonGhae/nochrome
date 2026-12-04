@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
 description = "Zero-Chrome pure-Rust HTML + modern CSS to PDF rendering engine"
+keywords = ["html", "css", "pdf", "html-to-pdf", "renderer"]
+categories = ["rendering", "text-processing"]
 
 [lints]
 workspace = true

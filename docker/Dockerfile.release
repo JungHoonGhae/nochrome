@@ -1,0 +1,11 @@
+# syntax=docker/dockerfile:1
+
+# Release image for ghcr.io/junghoonghae/nochrome. It packages the static musl
+# binaries that .github/workflows/release.yml already built instead of compiling
+# again, so build it with buildx from a context that holds:
+#   linux/amd64/nochrome  linux/arm64/nochrome  licenses/
+FROM scratch
+ARG TARGETPLATFORM
+COPY --chmod=0755 ${TARGETPLATFORM}/nochrome /nochrome
+COPY licenses /licenses
+ENTRYPOINT ["/nochrome"]

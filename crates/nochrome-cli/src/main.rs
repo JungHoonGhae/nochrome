@@ -15,7 +15,8 @@ use crate::output::{
     paths_refer_to_same_file, render_error_warnings, resolve_output_target, write_pdf_atomic,
 };
 
-const NOTICES_TEXT: &str = include_str!("../../../THIRD_PARTY_NOTICES.md");
+// Symlink to the workspace root file, so `cargo package` ships it inside the crate.
+const NOTICES_TEXT: &str = include_str!("../THIRD_PARTY_NOTICES.md");
 
 fn main() -> ExitCode {
     let mut stdin = io::stdin().lock();

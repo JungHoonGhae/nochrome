@@ -64,21 +64,21 @@ crates/nochrome-layout    Adapter boundary isolating blitz-dom, blitz-html, styl
 crates/nochrome-paginate  CSS Paged Media pagination (@page, margin boxes, break-*, orphans/widows, repeating thead/tfoot, collapsed borders)
 crates/nochrome-pdf       Adapter boundary isolating krilla, krilla-svg, usvg, skrifa, and read-fonts
 crates/nochrome-core      Public Rust library facade (Renderer, RendererConfig, RenderOptions, ResourcePolicy, ResourceLoader, RenderOutput, RenderError)
-crates/nochrome-cli       Public CLI binary (nochrome) with stdin/stdout - streaming, TTY guards, --json diagnostics, --strict mode, and exit codes 0..=3
+crates/nochrome-cli       Public CLI package and binary (nochrome) with stdin/stdout - streaming, TTY guards, --json diagnostics, --strict mode, and exit codes 0..=3
 xtask                     Workspace dev tool isolating hayro, image-compare, and pdf-extract for Chrome pixel-diff verification
 ```
 
 Pipeline dependency direction is:
 
 ```text
-nochrome-cli -> nochrome-core -> {nochrome-layout, nochrome-paginate, nochrome-pdf} -> nochrome-ir
+nochrome (CLI) -> nochrome-core -> {nochrome-layout, nochrome-paginate, nochrome-pdf} -> nochrome-ir
 ```
 
 Respect these crate isolation boundaries:
 
 - Never import `blitz_dom`, `stylo`, `taffy`, or `parley` outside `nochrome-layout`.
 - Never import `krilla` or `usvg` outside `nochrome-pdf`.
-- Keep `hayro` confined to `xtask`; never pull it into `nochrome-cli` or runtime crates.
+- Keep `hayro` confined to `xtask`; never pull it into the `nochrome` CLI or runtime crates.
 - Never introduce `anyrender`, `blitz-paint`, `accesskit`, `openssl`/`openssl-sys`, or
   `yeslogic-fontconfig-sys`. CI enforces these boundaries via `cargo tree` and
   [deny.toml](deny.toml).

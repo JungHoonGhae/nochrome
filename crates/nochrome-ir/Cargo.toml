@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-publish = false
+repository.workspace = true
+readme.workspace = true
+description = "Internal layout and pagination IR shared by the nochrome crates; depend on nochrome-core instead"
+keywords = ["nochrome", "layout", "pagination", "ir"]
+categories = ["rendering"]
 
 [lints]
 workspace = true

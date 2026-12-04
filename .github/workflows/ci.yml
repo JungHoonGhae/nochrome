@@ -67,7 +67,7 @@ jobs:
           check_absent "anyrender (workspace)" cargo tree -i anyrender
           check_absent "blitz-paint (workspace)" cargo tree -i blitz-paint
           check_absent "yeslogic-fontconfig-sys (workspace)" cargo tree -i yeslogic-fontconfig-sys
-          check_absent "hayro (nochrome-cli)" cargo tree -p nochrome-cli -i hayro
+          check_absent "hayro (nochrome)" cargo tree -p nochrome -i hayro
 
   licenses:
     name: Licenses & bans

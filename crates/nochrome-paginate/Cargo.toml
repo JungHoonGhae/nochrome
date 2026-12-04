@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-publish = false
+repository.workspace = true
+readme.workspace = true
+description = "Internal CSS Paged Media pagination (@page, break-*, repeating table headers) for nochrome; depend on nochrome-core instead"
+keywords = ["nochrome", "pagination", "paged-media", "print", "css"]
+categories = ["rendering", "text-processing"]
 
 [lints]
 workspace = true

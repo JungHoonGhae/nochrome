@@ -9,9 +9,9 @@
 
 # HTML + 모던 CSS를 PDF로<br>헤드리스 Chrome보다 69배 빠르게
 
-`nochrome`은 헤드리스 Chromium이나 Node.js 없이 정적 HTML5와 모던 CSS(Flexbox, CSS Grid, Tailwind 스타일 유틸리티, CSS 변수, `@page` 페이지네이션, `@font-face` 웹폰트, SVG, 래스터 이미지)를 벡터 PDF로 직접 렌더링합니다. 단일 `9.91 MiB` 바이너리와 `14.8 MB` `FROM scratch` Docker 이미지로 빌드되며, Rust 라이브러리로 임베딩하거나 독립 실행형 CLI로 실행할 수 있습니다.
+`nochrome`은 헤드리스 Chromium이나 Node.js 없이 정적 HTML5와 모던 CSS(Flexbox, CSS Grid, Tailwind 스타일 유틸리티, CSS 변수, `@page` 페이지네이션, `@font-face` 웹폰트, SVG, 래스터 이미지)를 벡터 PDF로 직접 렌더링합니다. 단일 `9.91 MiB` 바이너리와 `14.8 MB`(`linux/arm64`) 또는 `17.4 MB`(`linux/amd64`) `FROM scratch` Docker 이미지로 빌드되며, Rust 라이브러리로 임베딩하거나 독립 실행형 CLI로 실행할 수 있습니다.
 
-[벤치마크](#벤치마크) · [빠른 시작](#빠른-시작) · [Chrome 일치도](#chrome-일치도) · [기술 스택](#기술-스택) · [기여하기](#기여하기) · [라이선스](#라이선스)
+[벤치마크](#벤치마크) · [설치](#설치) · [빠른 시작](#빠른-시작) · [Chrome 일치도](#chrome-일치도) · [기술 스택](#기술-스택) · [기여하기](#기여하기) · [라이선스](#라이선스)
 
 </div>
 
@@ -62,10 +62,31 @@ macOS `26.5.2`(`arm64`, 16코어, `rustc 1.94.1`, Node `v22.22.1`, Docker `29.9.
 
 ## 왜 nochrome인가
 
-- **브라우저 없는 속도와 경량 크기.** `7.30 ms` 만에 콜드 스타트하고 `2.24 ms` 만에 인보이스를 웜 렌더하며, Chromium이나 Node.js 런타임 없이 `9.91 MiB` 단일 바이너리 또는 `14.8 MB` `FROM scratch` 컨테이너로 패키징됩니다.
+- **브라우저 없는 속도와 경량 크기.** `7.30 ms` 만에 콜드 스타트하고 `2.24 ms` 만에 인보이스를 웜 렌더하며, Chromium이나 Node.js 런타임 없이 `9.91 MiB` 단일 바이너리 또는 `14.8 MB`(`linux/arm64`)에서 `17.4 MB`(`linux/amd64`) 크기의 `FROM scratch` 컨테이너로 패키징됩니다.
 - **모던 CSS 및 Chrome 일치도.** Flexbox, CSS Grid, Tailwind 스타일 유틸리티, CSS 변수, `@page` 여백 박스, 반복되는 `<thead>`/`<tfoot>`, `@font-face` UTF-8 폰트 서브세팅을 지원하며, Chromium 145 대비 평균 MSSIM `0.9865`로 검증되었습니다.
 - **기본 오프라인 SSRF 샌드박스.** 명시적으로 허용하지 않으면 원격 네트워크 요청을 차단하고, 로컬 리소스를 `--base-dir` 내부로 제한하며, 원격 요청을 opt-in으로 켠 경우에도 사설(private), 루프백, 링크 로컬, CGNAT IP를 거부합니다.
 - **임베딩 가능한 Rust 라이브러리와 CLI.** Rust 서비스에 `nochrome-core`를 직접 링크하거나, `--json` 진단 출력과 `--strict` 경고 게이트를 지원하는 독립 실행형 CLI로 `stdin`에서 `stdout`으로 스트리밍할 수 있습니다. 워크스페이스 전체에 `unsafe` 코드는 없습니다.
+
+## 설치
+
+**다음 릴리스부터 제공:** 아래 Homebrew, Docker(GHCR), crates.io 패키지는 `v0.1.0` 다음 릴리스와 함께 게시됩니다. 그 전까지는 이 명령들이 실패합니다.
+
+```sh
+# Homebrew: macOS(Apple Silicon, Intel), Linux(x86_64, arm64)
+brew install JungHoonGhae/nochrome/nochrome
+
+# Docker: linux/amd64, linux/arm64용 GHCR 이미지
+docker pull ghcr.io/junghoonghae/nochrome
+
+# crates.io: 소스에서 `nochrome` 바이너리를 빌드
+cargo install nochrome --locked
+```
+
+**지금 바로 사용:** Rust 툴체인으로 소스에서 CLI를 빌드합니다.
+
+```sh
+cargo install --git https://github.com/JungHoonGhae/nochrome nochrome
+```
 
 ## 빠른 시작
 
@@ -92,7 +113,7 @@ docker build -f docker/Dockerfile.slim -t nochrome:slim .
 cat invoice.html | docker run --rm -i --network=none nochrome:slim - -o - --strict > invoice.pdf
 ```
 
-[`docker/Dockerfile.slim`](docker/Dockerfile.slim)(`14.8 MB`)은 `@font-face` 또는 `--font-dir`과 함께 사용할 수 있도록 `FROM scratch` 위에 정적 musl 바이너리만 담아 제공합니다. 폰트가 미리 포함된 선택형 이미지도 [`docker/Dockerfile.kr`](docker/Dockerfile.kr)(`21 MB`)로 제공됩니다.
+[`docker/Dockerfile.slim`](docker/Dockerfile.slim)(`linux/arm64` `14.8 MB`, `linux/amd64` `17.4 MB`)은 `@font-face` 또는 `--font-dir`과 함께 사용할 수 있도록 `FROM scratch` 위에 정적 musl 바이너리만 담아 제공합니다. 폰트가 미리 포함된 선택형 이미지도 [`docker/Dockerfile.kr`](docker/Dockerfile.kr)(`21 MB`)로 제공됩니다.
 
 ### Rust 크레이트
 
@@ -161,12 +182,12 @@ MSSIM `0.9850` 미만인 3개 픽스처에서 확인된 원인:
 
 | 크레이트 | 공개 범위 | 역할 |
 |---|---|---|
-| `crates/nochrome-ir` | 내부 (`publish = false`) | 업스트림 엔진 의존성이 없는 순수 Rust 레이아웃 및 페이지네이션 IR (`LayoutDocument`, `PaginatedDocument`, `FontBlobRef`) |
-| `crates/nochrome-layout` | 내부 (`publish = false`) | `blitz-dom`/`blitz-html` `0.3.0-beta.6`, `stylo 0.24.0`, `taffy 0.16`, `parley 0.13`, `fontique 0.13`, `wuff 0.2.10` 어댑터 경계 |
-| `crates/nochrome-paginate` | 내부 (`publish = false`) | `@page` 크기/여백/여백 박스(`@top-*`, `@bottom-*`), `break-*`/`orphans`/`widows`, 반복 `<thead>`, `<tfoot>`, collapsed border 처리 |
-| `crates/nochrome-pdf` | 내부 (`publish = false`) | `krilla 0.8.2` + `krilla-svg 0.8.1`(`usvg 0.47`) 어댑터 경계, 제로 카피 `Arc` 폰트 공유, `fvar`/`avar` 가변 폰트 인스턴스화 |
+| `crates/nochrome-ir` | 내부 (`nochrome-core` 의존성으로 배포) | 업스트림 엔진 의존성이 없는 순수 Rust 레이아웃 및 페이지네이션 IR (`LayoutDocument`, `PaginatedDocument`, `FontBlobRef`) |
+| `crates/nochrome-layout` | 내부 (`nochrome-core` 의존성으로 배포) | `blitz-dom`/`blitz-html` `0.3.0-beta.6`, `stylo 0.24.0`, `taffy 0.16`, `parley 0.13`, `fontique 0.13`, `wuff 0.2.10` 어댑터 경계 |
+| `crates/nochrome-paginate` | 내부 (`nochrome-core` 의존성으로 배포) | `@page` 크기/여백/여백 박스(`@top-*`, `@bottom-*`), `break-*`/`orphans`/`widows`, 반복 `<thead>`, `<tfoot>`, collapsed border 처리 |
+| `crates/nochrome-pdf` | 내부 (`nochrome-core` 의존성으로 배포) | `krilla 0.8.2` + `krilla-svg 0.8.1`(`usvg 0.47`) 어댑터 경계, 제로 카피 `Arc` 폰트 공유, `fvar`/`avar` 가변 폰트 인스턴스화 |
 | `crates/nochrome-core` | 공개 라이브러리 | `Renderer`, `RendererConfig`, `RenderOptions`, `ResourcePolicy`, `ResourceLoader`, `RenderOutput`, `RenderError`를 노출하는 딥 퍼사드 |
-| `crates/nochrome-cli` | 공개 바이너리 (`nochrome`) | stdin/stdout `-` 스트리밍, TTY 가드, `--json` 진단, `--strict` 모드, 종료 코드 `0..=3`을 제공하는 CLI 프론트엔드 |
+| `crates/nochrome-cli` | 공개 패키지·바이너리 (`nochrome`) | stdin/stdout `-` 스트리밍, TTY 가드, `--json` 진단, `--strict` 모드, 종료 코드 `0..=3`을 제공하는 CLI 프론트엔드 |
 | `xtask` | 개발 도구 (`publish = false`) | Chromium 기준선 검증(`hayro` + Poppler 교차 검증) 및 텍스트 무결성 검증 |
 
 </details>
