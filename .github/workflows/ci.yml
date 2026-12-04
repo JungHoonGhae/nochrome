@@ -80,3 +80,32 @@ jobs:
           command: check
           command-arguments: licenses bans sources
           rust-version: stable
+
+  install-script:
+    name: Install script (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint install.sh
+        if: runner.os == 'Linux'
+        run: |
+          command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
+          shellcheck --version
+          shellcheck install.sh
+
+      # Both steps download the published release, the way a user's machine does.
+      - name: Install the latest release
+        run: |
+          sh < install.sh
+          echo '<h1>Hello</h1>' | "$HOME/.local/bin/nochrome" - "$RUNNER_TEMP/hello.pdf"
+          test "$(head -c 5 "$RUNNER_TEMP/hello.pdf")" = '%PDF-'
+
+      - name: Install a pinned release into a chosen directory
+        run: |
+          NOCHROME_VERSION=0.1.1 NOCHROME_INSTALL_DIR="$RUNNER_TEMP/bin" sh < install.sh
+          test "$("$RUNNER_TEMP/bin/nochrome" --version)" = 'nochrome 0.1.1'
