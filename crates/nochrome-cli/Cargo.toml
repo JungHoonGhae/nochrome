@@ -1,5 +1,5 @@
 [package]
-name = "nochrome-cli"
+name = "nochrome"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

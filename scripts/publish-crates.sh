@@ -17,7 +17,7 @@ CRATES=(
   nochrome-paginate
   nochrome-pdf
   nochrome-core
-  nochrome-cli
+  nochrome
 )
 
 dry_run=false

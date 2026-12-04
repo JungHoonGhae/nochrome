@@ -79,13 +79,13 @@ brew install JungHoonGhae/nochrome/nochrome
 docker pull ghcr.io/junghoonghae/nochrome
 
 # crates.io: builds the `nochrome` binary from source
-cargo install nochrome-cli --locked
+cargo install nochrome --locked
 ```
 
 **Works today:** build the CLI from source with a Rust toolchain.
 
 ```sh
-cargo install --git https://github.com/JungHoonGhae/nochrome nochrome-cli
+cargo install --git https://github.com/JungHoonGhae/nochrome nochrome
 ```
 
 ## Quickstart
@@ -187,7 +187,7 @@ Verified root causes on the 3 fixtures below `0.9850` MSSIM:
 | `crates/nochrome-paginate` | Internal (published for `nochrome-core`) | `@page` sizing/margins/margin boxes (`@top-*`, `@bottom-*`), `break-*`/`orphans`/`widows`, repeating `<thead>`, `<tfoot>`, and collapsed border resolution |
 | `crates/nochrome-pdf` | Internal (published for `nochrome-core`) | Adapter boundary to `krilla 0.8.2` + `krilla-svg 0.8.1` (`usvg 0.47`), zero-copy `Arc` font sharing, and `fvar`/`avar` variable font instantiation |
 | `crates/nochrome-core` | Public library | Deep facade exposing `Renderer`, `RendererConfig`, `RenderOptions`, `ResourcePolicy`, `ResourceLoader`, `RenderOutput`, and `RenderError` |
-| `crates/nochrome-cli` | Public binary (`nochrome`) | CLI frontend with stdin/stdout `-` streaming, TTY guards, `--json` diagnostics, `--strict` mode, and exit codes `0..=3` |
+| `crates/nochrome-cli` | Public package and binary (`nochrome`) | CLI frontend with stdin/stdout `-` streaming, TTY guards, `--json` diagnostics, `--strict` mode, and exit codes `0..=3` |
 | `xtask` | Dev tool (`publish = false`) | Chromium baseline verification (`hayro` + Poppler cross-check) and text integrity checks |
 
 </details>

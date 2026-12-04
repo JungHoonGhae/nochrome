@@ -79,13 +79,13 @@ brew install JungHoonGhae/nochrome/nochrome
 docker pull ghcr.io/junghoonghae/nochrome
 
 # crates.io: 소스에서 `nochrome` 바이너리를 빌드
-cargo install nochrome-cli --locked
+cargo install nochrome --locked
 ```
 
 **지금 바로 사용:** Rust 툴체인으로 소스에서 CLI를 빌드합니다.
 
 ```sh
-cargo install --git https://github.com/JungHoonGhae/nochrome nochrome-cli
+cargo install --git https://github.com/JungHoonGhae/nochrome nochrome
 ```
 
 ## 빠른 시작
@@ -187,7 +187,7 @@ MSSIM `0.9850` 미만인 3개 픽스처에서 확인된 원인:
 | `crates/nochrome-paginate` | 내부 (`nochrome-core` 의존성으로 배포) | `@page` 크기/여백/여백 박스(`@top-*`, `@bottom-*`), `break-*`/`orphans`/`widows`, 반복 `<thead>`, `<tfoot>`, collapsed border 처리 |
 | `crates/nochrome-pdf` | 내부 (`nochrome-core` 의존성으로 배포) | `krilla 0.8.2` + `krilla-svg 0.8.1`(`usvg 0.47`) 어댑터 경계, 제로 카피 `Arc` 폰트 공유, `fvar`/`avar` 가변 폰트 인스턴스화 |
 | `crates/nochrome-core` | 공개 라이브러리 | `Renderer`, `RendererConfig`, `RenderOptions`, `ResourcePolicy`, `ResourceLoader`, `RenderOutput`, `RenderError`를 노출하는 딥 퍼사드 |
-| `crates/nochrome-cli` | 공개 바이너리 (`nochrome`) | stdin/stdout `-` 스트리밍, TTY 가드, `--json` 진단, `--strict` 모드, 종료 코드 `0..=3`을 제공하는 CLI 프론트엔드 |
+| `crates/nochrome-cli` | 공개 패키지·바이너리 (`nochrome`) | stdin/stdout `-` 스트리밍, TTY 가드, `--json` 진단, `--strict` 모드, 종료 코드 `0..=3`을 제공하는 CLI 프론트엔드 |
 | `xtask` | 개발 도구 (`publish = false`) | Chromium 기준선 검증(`hayro` + Poppler 교차 검증) 및 텍스트 무결성 검증 |
 
 </details>

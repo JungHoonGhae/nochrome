@@ -79,13 +79,13 @@ brew install JungHoonGhae/nochrome/nochrome
 docker pull ghcr.io/junghoonghae/nochrome
 
 # crates.io：从源码构建 `nochrome` 二进制文件
-cargo install nochrome-cli --locked
+cargo install nochrome --locked
 ```
 
 **当前即可使用：** 使用 Rust 工具链从源码构建 CLI。
 
 ```sh
-cargo install --git https://github.com/JungHoonGhae/nochrome nochrome-cli
+cargo install --git https://github.com/JungHoonGhae/nochrome nochrome
 ```
 
 ## 快速开始
@@ -187,7 +187,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `crates/nochrome-paginate` | 内部（作为 `nochrome-core` 的依赖发布） | `@page` 纸张尺寸/页边距/页边距框（`@top-*`、`@bottom-*`）、`break-*`/`orphans`/`widows`、重复 `<thead>`、`<tfoot>` 以及折叠边框解析 |
 | `crates/nochrome-pdf` | 内部（作为 `nochrome-core` 的依赖发布） | 隔离 `krilla 0.8.2` + `krilla-svg 0.8.1`（`usvg 0.47`）的适配层、零拷贝 `Arc` 字体共享以及 `fvar`/`avar` 可变字体实例化 |
 | `crates/nochrome-core` | 公开库 | 暴露 `Renderer`、`RendererConfig`、`RenderOptions`、`ResourcePolicy`、`ResourceLoader`、`RenderOutput`、`RenderError` 的统一门面 |
-| `crates/nochrome-cli` | 公开二进制（`nochrome`） | 支持 stdin/stdout `-` 流式传输、TTY 保护、`--json` 诊断、`--strict` 模式与 `0..=3` 退出码的 CLI 前端 |
+| `crates/nochrome-cli` | 公开包与二进制（`nochrome`） | 支持 stdin/stdout `-` 流式传输、TTY 保护、`--json` 诊断、`--strict` 模式与 `0..=3` 退出码的 CLI 前端 |
 | `xtask` | 开发工具（`publish = false`） | Chromium 基线校验（`hayro` + Poppler 交叉验证）与文本完整性检查 |
 
 </details>

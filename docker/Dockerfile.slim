@@ -12,7 +12,7 @@ COPY xtask ./xtask
 ENV RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--gc-sections"
 ENV CARGO_PROFILE_TINY_OPT_LEVEL="z"
 RUN TARGET="$(rustc -vV | awk '/^host:/{print $2}')" \
-    && cargo build --profile tiny --target "$TARGET" -p nochrome-cli --bin nochrome \
+    && cargo build --profile tiny --target "$TARGET" -p nochrome --bin nochrome \
     && BIN="target/${TARGET}/tiny/nochrome" \
     && ! readelf -d "$BIN" | grep -q "(NEEDED)" \
     && ! strings "$BIN" | grep -q "libfontconfig" \

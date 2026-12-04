@@ -2,6 +2,7 @@
 
 - **이슈**: [JungHoonGhae/nochrome#6](https://github.com/JungHoonGhae/nochrome/issues/6) (`wayfinder:research`)
 - **기준일**: 2026-12-03
+- **갱신 (2026-12-04)**: `cargo install nochrome`으로 설치되도록 CLI 패키지 이름을 `nochrome-cli`에서 `nochrome`으로 바꿨다. 디렉터리 `crates/nochrome-cli`와 바이너리 이름 `nochrome`은 그대로다. 본문의 `nochrome-cli`는 조사 당시의 패키지 이름이며, 지금 명령에서는 `-p nochrome`을 쓴다.
 - **선행 결정**:
   - 코어 렌더링 스택 (`#2`): [`docs/research/core-rendering-stack.md`](core-rendering-stack.md) (`blitz-dom 0.3.0-beta.6` + `blitz-html 0.3.0-beta.6` + 자체 `@page`/Fragmentation + 직접 `krilla 0.8.2` / `krilla-svg 0.8.1`)
   - 검증 하네스 및 벤치마크 (`#3`): [`docs/research/verification-harness-and-benchmarks.md`](verification-harness-and-benchmarks.md) (`xtask` + `hayro 0.9.0` + Poppler 교차검증 + 7종 코퍼스)

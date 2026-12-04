@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "nochrome-cli") | .version')"
+            | jq -r '.packages[] | select(.name == "nochrome") | .version')"
           if [[ "${GITHUB_REF}" == refs/tags/v* && "${GITHUB_REF_NAME#v}" != "${VERSION}" ]]; then
             echo "::error::Tag ${GITHUB_REF_NAME} does not match the crate version ${VERSION}. Bump [workspace.package] version in Cargo.toml first."
             exit 1
@@ -91,7 +91,7 @@ jobs:
           export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--gc-sections"
           # Same size settings as docker/Dockerfile.slim: the GHCR image reuses this binary.
           export CARGO_PROFILE_TINY_OPT_LEVEL=z
-          cargo build --profile tiny --target "${{ matrix.target }}" -p nochrome-cli --bin nochrome
+          cargo build --profile tiny --target "${{ matrix.target }}" -p nochrome --bin nochrome
           BIN="target/${{ matrix.target }}/tiny/nochrome"
           strip --strip-all -R .comment "${BIN}"
           if readelf -d "${BIN}" | grep -q "(NEEDED)"; then
@@ -111,7 +111,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --profile tiny --target "${{ matrix.target }}" -p nochrome-cli --bin nochrome
+          cargo build --profile tiny --target "${{ matrix.target }}" -p nochrome --bin nochrome
           ls -lh "target/${{ matrix.target }}/tiny/nochrome"
 
       - name: Package release archive

@@ -19,8 +19,8 @@ cp "${FONT_DIR}/Pretendard-Regular.ttf" \
 cp "${ROOT_DIR}/benchmarks/workloads/"*.html "${WORK_DIR}/"
 
 echo "[2/6] Building nochrome [profile.tiny] and release warm_bench example..."
-cargo build --profile tiny -p nochrome-cli --bin nochrome --manifest-path "${ROOT_DIR}/Cargo.toml"
-cargo build --release -p nochrome-cli --example warm_bench --manifest-path "${ROOT_DIR}/Cargo.toml"
+cargo build --profile tiny -p nochrome --bin nochrome --manifest-path "${ROOT_DIR}/Cargo.toml"
+cargo build --release -p nochrome --example warm_bench --manifest-path "${ROOT_DIR}/Cargo.toml"
 
 NOCHROME_BIN="${ROOT_DIR}/target/tiny/nochrome"
 WARM_BENCH_BIN="${ROOT_DIR}/target/release/examples/warm_bench"
