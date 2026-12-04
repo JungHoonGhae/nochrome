@@ -240,7 +240,11 @@ jobs:
           # Tag pushes get `<version>` plus `latest` (not for pre-releases such as v0.2.0-rc.1).
           tags: |
             type=semver,pattern={{version}}
+          # GitHub detects only Apache-2.0 from the two license files, and GHCR shows the
+          # license from the annotations, so set it in both places.
           labels: |
+            org.opencontainers.image.licenses=MIT OR Apache-2.0
+          annotations: |
             org.opencontainers.image.licenses=MIT OR Apache-2.0
 
       - name: Log in to GHCR
