@@ -4,19 +4,37 @@ on:
   push:
     tags:
       - 'v*'
+  # A manual run from a branch builds the archives, formula, and image but publishes nothing.
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Version tag override (defaults to ref name)
-        required: false
-        type: string
 
 permissions:
   contents: read
 
 jobs:
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the crate version and check the tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "nochrome-cli") | .version')"
+          if [[ "${GITHUB_REF}" == refs/tags/v* && "${GITHUB_REF_NAME#v}" != "${VERSION}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match the crate version ${VERSION}. Bump [workspace.package] version in Cargo.toml first."
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+
   build:
     name: Build (${{ matrix.target }})
+    needs: version
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -31,6 +49,11 @@ jobs:
             musl: true
             cc_env: CC_aarch64_unknown_linux_musl
           - target: aarch64-apple-darwin
+            os: macos-latest
+            musl: false
+            cc_env: ''
+          # Cross-compiled on the Apple Silicon runner; Apple's toolchain targets Intel too.
+          - target: x86_64-apple-darwin
             os: macos-latest
             musl: false
             cc_env: ''
@@ -60,8 +83,11 @@ jobs:
           set -euo pipefail
           export "${{ matrix.cc_env }}=musl-gcc"
           export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--gc-sections"
+          # Same size settings as docker/Dockerfile.slim: the GHCR image reuses this binary.
+          export CARGO_PROFILE_TINY_OPT_LEVEL=z
           cargo build --profile tiny --target "${{ matrix.target }}" -p nochrome-cli --bin nochrome
           BIN="target/${{ matrix.target }}/tiny/nochrome"
+          strip --strip-all -R .comment "${BIN}"
           if readelf -d "${BIN}" | grep -q "(NEEDED)"; then
             echo "ERROR: dynamic shared library dependencies detected in ${BIN}"
             readelf -d "${BIN}"
@@ -71,6 +97,7 @@ jobs:
             echo "ERROR: unexpected libfontconfig reference in ${BIN}"
             exit 1
           fi
+          "${BIN}" --version
           ls -lh "${BIN}"
 
       - name: Build macOS binary
@@ -85,15 +112,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          RAW_TAG="${{ inputs.tag || github.ref_name }}"
-          TAG="${RAW_TAG//\//-}"
+          # Version-free names: the Homebrew formula and the Docker job find archives by target.
           TARGET="${{ matrix.target }}"
-          STAGE="staging/nochrome-${TAG}-${TARGET}"
-          mkdir -p "${STAGE}" dist
-          cp "target/${TARGET}/tiny/nochrome" "${STAGE}/nochrome"
-          chmod 0755 "${STAGE}/nochrome"
-          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md README.md "${STAGE}/"
-          tar -C staging -czf "dist/nochrome-${TAG}-${TARGET}.tar.gz" "nochrome-${TAG}-${TARGET}"
+          NAME="nochrome-${TARGET}"
+          mkdir -p "staging/${NAME}" dist
+          cp "target/${TARGET}/tiny/nochrome" "staging/${NAME}/nochrome"
+          chmod 0755 "staging/${NAME}/nochrome"
+          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md README.md "staging/${NAME}/"
+          tar -C staging -czf "dist/${NAME}.tar.gz" "${NAME}"
           ls -lh dist/
 
       - uses: actions/upload-artifact@v4
@@ -103,11 +129,13 @@ jobs:
 
   publish:
     name: Publish release
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           pattern: nochrome-*
@@ -121,6 +149,15 @@ jobs:
           cd dist
           sha256sum nochrome-*.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt
+
+      - name: Render Homebrew formula
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          packaging/homebrew/render-formula.sh "${VERSION}" dist/SHA256SUMS.txt > dist/nochrome.rb
+          cat dist/nochrome.rb
 
       - name: Upload dispatch release bundle
         if: github.event_name == 'workflow_dispatch'
@@ -137,3 +174,82 @@ jobs:
           files: |
             dist/nochrome-*.tar.gz
             dist/SHA256SUMS.txt
+            dist/nochrome.rb
+
+  docker:
+    name: Docker image
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nochrome-*-unknown-linux-musl
+          path: dist
+          merge-multiple: true
+
+      - name: Stage the musl binaries as the build context
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pair in linux/amd64=x86_64-unknown-linux-musl linux/arm64=aarch64-unknown-linux-musl; do
+            PLATFORM="${pair%%=*}"
+            NAME="nochrome-${pair#*=}"
+            mkdir -p "docker-context/${PLATFORM}"
+            tar -xzf "dist/${NAME}.tar.gz" -C "docker-context/${PLATFORM}" --strip-components=1 "${NAME}/nochrome"
+          done
+          mkdir -p docker-context/licenses
+          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md docker-context/licenses/
+          ls -lR docker-context
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build linux/amd64 image for a smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: docker-context
+          file: docker/Dockerfile.release
+          platforms: linux/amd64
+          load: true
+          tags: nochrome:smoke
+
+      - name: Smoke test
+        run: |
+          docker run --rm nochrome:smoke --version
+          docker image ls nochrome:smoke
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ghcr.io/junghoonghae/nochrome
+          # Tag pushes get `<version>` plus `latest` (not for pre-releases such as v0.2.0-rc.1).
+          tags: |
+            type=semver,pattern={{version}}
+          labels: |
+            org.opencontainers.image.licenses=MIT OR Apache-2.0
+
+      - name: Log in to GHCR
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v7
+        with:
+          context: docker-context
+          file: docker/Dockerfile.release
+          platforms: linux/amd64,linux/arm64
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
