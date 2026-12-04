@@ -70,6 +70,14 @@
 ## 安装
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/JungHoonGhae/nochrome/main/install.sh | sh
+```
+
+[`install.sh`](install.sh) 会下载与你的操作系统和 CPU（macOS 或 Linux，arm64 或 x86_64）匹配的发布归档，校验其 SHA-256 校验和，并在不使用 sudo 的情况下将 `nochrome` 安装到 `~/.local/bin`；你可以在运行前先阅读它。
+
+也可以使用 Homebrew 或 Docker：
+
+```sh
 # Homebrew：macOS（Apple Silicon、Intel）与 Linux（x86_64、arm64）
 brew install JungHoonGhae/nochrome/nochrome
 
