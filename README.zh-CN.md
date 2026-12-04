@@ -69,20 +69,22 @@
 
 ## 安装
 
-**将随下一个版本提供：** 以下 Homebrew、Docker（GHCR）与 crates.io 软件包将随 `v0.1.0` 之后的下一个版本发布。在此之前，这些命令会执行失败。
-
 ```sh
 # Homebrew：macOS（Apple Silicon、Intel）与 Linux（x86_64、arm64）
 brew install JungHoonGhae/nochrome/nochrome
 
 # Docker：适用于 linux/amd64 与 linux/arm64 的 GHCR 镜像
 docker pull ghcr.io/junghoonghae/nochrome
+```
 
+**crates.io 即将提供：** crate 尚未发布，因此该命令目前会执行失败。
+
+```sh
 # crates.io：从源码构建 `nochrome` 二进制文件
 cargo install nochrome --locked
 ```
 
-**当前即可使用：** 使用 Rust 工具链从源码构建 CLI。
+**从源码构建：** 使用 Rust 工具链构建最新的 `main` 分支。
 
 ```sh
 cargo install --git https://github.com/JungHoonGhae/nochrome nochrome

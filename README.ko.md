@@ -69,20 +69,22 @@ macOS `26.5.2`(`arm64`, 16코어, `rustc 1.94.1`, Node `v22.22.1`, Docker `29.9.
 
 ## 설치
 
-**다음 릴리스부터 제공:** 아래 Homebrew, Docker(GHCR), crates.io 패키지는 `v0.1.0` 다음 릴리스와 함께 게시됩니다. 그 전까지는 이 명령들이 실패합니다.
-
 ```sh
 # Homebrew: macOS(Apple Silicon, Intel), Linux(x86_64, arm64)
 brew install JungHoonGhae/nochrome/nochrome
 
 # Docker: linux/amd64, linux/arm64용 GHCR 이미지
 docker pull ghcr.io/junghoonghae/nochrome
+```
 
+**crates.io 곧 제공:** 크레이트가 아직 게시되지 않아 지금은 이 명령이 실패합니다.
+
+```sh
 # crates.io: 소스에서 `nochrome` 바이너리를 빌드
 cargo install nochrome --locked
 ```
 
-**지금 바로 사용:** Rust 툴체인으로 소스에서 CLI를 빌드합니다.
+**소스에서 빌드:** Rust 툴체인으로 최신 `main`을 빌드합니다.
 
 ```sh
 cargo install --git https://github.com/JungHoonGhae/nochrome nochrome

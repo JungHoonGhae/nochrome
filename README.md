@@ -69,20 +69,22 @@ Note on 5-page report: WeasyPrint emits `WARNING: Ignored word-break: keep-all` 
 
 ## Install
 
-**Coming with the next release:** the Homebrew, Docker (GHCR), and crates.io packages below are published with the next release after `v0.1.0`. Until then these commands fail.
-
 ```sh
 # Homebrew: macOS (Apple Silicon, Intel) and Linux (x86_64, arm64)
 brew install JungHoonGhae/nochrome/nochrome
 
 # Docker: GHCR image for linux/amd64 and linux/arm64
 docker pull ghcr.io/junghoonghae/nochrome
+```
 
+**Coming soon on crates.io:** the crates are not published yet, so this command fails for now.
+
+```sh
 # crates.io: builds the `nochrome` binary from source
 cargo install nochrome --locked
 ```
 
-**Works today:** build the CLI from source with a Rust toolchain.
+**From source:** build the latest `main` with a Rust toolchain.
 
 ```sh
 cargo install --git https://github.com/JungHoonGhae/nochrome nochrome
