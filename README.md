@@ -5,6 +5,8 @@
   <img src="assets/banner-light.svg" alt="nochrome: Zero-Chrome pure-Rust HTML and CSS to PDF engine" width="100%">
 </picture>
 
+**English** · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
+
 # HTML + modern CSS to PDF<br>at 69x the speed of headless Chrome
 
 `nochrome` renders static HTML5 and modern CSS (Flexbox, CSS Grid, Tailwind-style utilities, CSS variables, `@page` pagination, `@font-face` webfonts, SVG, and raster images) directly to vector PDFs without headless Chromium or Node.js. It compiles to a single `9.91 MiB` binary and a `14.8 MB` `FROM scratch` Docker image. Embed it as a Rust library or run it as a standalone CLI.
@@ -20,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub><i>1x real-time · Same 30-page English HTML report (<a href="benchmarks/demo-report.html"><code>benchmarks/demo-report.html</code></a>) · Cold start: <code>nochrome</code> 0.123s (122.7 ms, 333 KB PDF, 1x) vs Playwright (Chromium) 0.82s (822 ms, 6.7x slower, 1,369 KB PDF) vs WeasyPrint 2.77s (2,766 ms, 23x slower, 246 KB PDF) · Reproducible via <a href="benchmarks/record_speed_demo.mjs"><code>benchmarks/record_speed_demo.mjs</code></a></i></sub>
+  <sub><i>1x real-time · Same 30-page English HTML report (<a href="benchmarks/demo-report.html"><code>benchmarks/demo-report.html</code></a>) · Cold start: <code>nochrome</code> 0.12s (123 ms, 333 KB PDF, 1x) vs Playwright (Chromium) 0.82s (822 ms, 6.7x slower, 1,369 KB PDF) vs WeasyPrint 2.77s (2,766 ms, 23x slower, 246 KB PDF) · Reproducible via <a href="benchmarks/record_speed_demo.mjs"><code>benchmarks/record_speed_demo.mjs</code></a></i></sub>
 </p>
 
 <picture>

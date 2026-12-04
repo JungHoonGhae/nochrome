@@ -249,9 +249,6 @@ function runBenchmarks() {
 }
 
 function formatTimerDisplay(ms) {
-  if (ms < 200) {
-    return `${(ms / 1000).toFixed(3)}s`;
-  }
   return `${(ms / 1000).toFixed(2)}s`;
 }
 
@@ -280,7 +277,7 @@ function buildStageHtml(metrics) {
         cmd: "$ nochrome demo-report.html out.pdf",
         durationSec: nc.p50Ms / 1000,
         finalTimer: formatTimerDisplay(nc.p50Ms),
-        subMs: `${nc.p50Ms.toFixed(1)} ms`,
+        subMs: `${Math.round(nc.p50Ms).toLocaleString("en-US")} ms`,
         multLabel: "Fastest · 1x",
         accent: true,
         pages: nc.pages,
