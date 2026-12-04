@@ -70,6 +70,14 @@ macOS `26.5.2`(`arm64`, 16코어, `rustc 1.94.1`, Node `v22.22.1`, Docker `29.9.
 ## 설치
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/JungHoonGhae/nochrome/main/install.sh | sh
+```
+
+[`install.sh`](install.sh)는 OS와 CPU(macOS 또는 Linux, arm64 또는 x86_64)에 맞는 릴리스 아카이브를 내려받아 SHA-256 체크섬을 확인한 뒤 sudo 없이 `nochrome`을 `~/.local/bin`에 설치하며, 실행하기 전에 먼저 읽어 볼 수 있습니다.
+
+또는 Homebrew나 Docker를 사용하세요:
+
+```sh
 # Homebrew: macOS(Apple Silicon, Intel), Linux(x86_64, arm64)
 brew install JungHoonGhae/nochrome/nochrome
 

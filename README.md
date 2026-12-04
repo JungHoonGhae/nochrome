@@ -70,6 +70,14 @@ Note on 5-page report: WeasyPrint emits `WARNING: Ignored word-break: keep-all` 
 ## Install
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/JungHoonGhae/nochrome/main/install.sh | sh
+```
+
+[`install.sh`](install.sh) downloads the release archive for your OS and CPU (macOS or Linux, arm64 or x86_64), checks its SHA-256 sum, and installs `nochrome` to `~/.local/bin` without sudo; you can read it before you run it.
+
+Or use Homebrew or Docker:
+
+```sh
 # Homebrew: macOS (Apple Silicon, Intel) and Linux (x86_64, arm64)
 brew install JungHoonGhae/nochrome/nochrome
 
