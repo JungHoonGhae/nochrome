@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub><i>1 倍速实时 · 同一份 30 页英文 HTML 报告（<a href="benchmarks/demo-report.html"><code>benchmarks/demo-report.html</code></a>） · 冷启动：<code>nochrome</code> 0.123s（122.7 ms，333 KB PDF，1x）对比 Playwright (Chromium) 0.82s（822 ms，慢 6.7x，1,369 KB PDF）对比 WeasyPrint 2.77s（2,766 ms，慢 23x，246 KB PDF） · 可通过 <a href="benchmarks/record_speed_demo.mjs"><code>benchmarks/record_speed_demo.mjs</code></a> 复现</i></sub>
+  <sub><i>1 倍速实时 · 同一份 30 页英文 HTML 报告（<a href="benchmarks/demo-report.html"><code>benchmarks/demo-report.html</code></a>） · 冷启动：<code>nochrome</code> 0.12s（123 ms，333 KB PDF，1x）对比 Playwright (Chromium) 0.82s（822 ms，慢 6.7x，1,369 KB PDF）对比 WeasyPrint 2.77s（2,766 ms，慢 23x，246 KB PDF） · 可通过 <a href="benchmarks/record_speed_demo.mjs"><code>benchmarks/record_speed_demo.mjs</code></a> 复现</i></sub>
 </p>
 
 <picture>

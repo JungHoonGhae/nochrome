@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub><i>1x real-time · Same 30-page English HTML report (<a href="benchmarks/demo-report.html"><code>benchmarks/demo-report.html</code></a>) · Cold start: <code>nochrome</code> 0.123s (122.7 ms, 333 KB PDF, 1x) vs Playwright (Chromium) 0.82s (822 ms, 6.7x slower, 1,369 KB PDF) vs WeasyPrint 2.77s (2,766 ms, 23x slower, 246 KB PDF) · Reproducible via <a href="benchmarks/record_speed_demo.mjs"><code>benchmarks/record_speed_demo.mjs</code></a></i></sub>
+  <sub><i>1x real-time · Same 30-page English HTML report (<a href="benchmarks/demo-report.html"><code>benchmarks/demo-report.html</code></a>) · Cold start: <code>nochrome</code> 0.12s (123 ms, 333 KB PDF, 1x) vs Playwright (Chromium) 0.82s (822 ms, 6.7x slower, 1,369 KB PDF) vs WeasyPrint 2.77s (2,766 ms, 23x slower, 246 KB PDF) · Reproducible via <a href="benchmarks/record_speed_demo.mjs"><code>benchmarks/record_speed_demo.mjs</code></a></i></sub>
 </p>
 
 <picture>
